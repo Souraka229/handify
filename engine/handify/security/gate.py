@@ -45,6 +45,7 @@ class InputGate:
             self.down.clear()
             self.stops += 1
         self._log("stop", reason)
+        log.warning("STOP (%s) : contrôle désactivé", reason)
         if self.on_change and reason not in ("camera_stop", "parent_gone"):
             try:
                 self.on_change(False)

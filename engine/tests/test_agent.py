@@ -106,3 +106,14 @@ def test_unknown_element_and_bad_keys_are_refused(tmp_path):
     ag.start("x")
     assert wait_for(lambda: ag.state == "done")
     assert not [e for e in io.log if e[0] in ("click", "hotkey")]
+
+
+def test_type_with_submit_is_one_step_and_send_is_still_held(tmp_path):
+    io, ag = make([("click", {"element": 1}), ("type_text", {"text": "Paul", "submit": True}),
+                   ("type_text", {"text": "Salut", "submit": True}), ("finish", {"summary": "ok"})], tmp_path)
+    ag.start("x")
+    assert wait_for(lambda: ag.state == "confirm")      # 2e saisie validée = envoi : bloquée
+    assert typed(io) == "Paul" and io.log.count(("hotkey", "enter")) == 1
+    ag.confirm(True)
+    assert wait_for(lambda: ag.state == "done")
+    assert typed(io) == "PaulSalut" and io.log.count(("hotkey", "enter")) == 2

@@ -21,7 +21,8 @@ TOOLS = [
     _fn("press_keys", "Appuie sur un raccourci clavier. Touches : ctrl shift alt win tab enter esc left up right down "
         "space pageup pagedown home end delete backspace f4 f5, ou une lettre/un chiffre.",
         {"keys": {"type": "array", "items": {"type": "string"}}}, ["keys"]),
-    _fn("type_text", "Tape du texte là où se trouve le curseur de saisie.", {"text": {"type": "string"}}, ["text"]),
+    _fn("type_text", "Tape du texte là où se trouve le curseur de saisie. submit=true appuie ensuite sur Entrée "
+        "(adresse web, recherche, envoi).", {"text": {"type": "string"}, "submit": {"type": "boolean"}}, ["text"]),
     _fn("click", "Clique au centre d'un élément de l'écran, désigné par son numéro [n] dans la dernière observation.",
         {"element": {"type": "integer"}, "button": {"type": "string", "enum": ["left", "right"]},
          "double": {"type": "boolean"}}, ["element"]),
@@ -55,6 +56,10 @@ def risk_of(name: str, args: dict, ctx: dict) -> str | None:
         target = ctx.get("focus") or ctx.get("last_target") or ""
         # Entrée dans un champ de recherche = ouvrir une discussion, pas envoyer
         if "enter" in ks and ctx.get("typed_since_focus") and MESSAGING.search(where) and not SEARCH_FIELD.search(target):
+            return "envoi d'un message"
+    if name == "type_text" and args.get("submit"):
+        target = ctx.get("focus") or ctx.get("last_target") or ""
+        if MESSAGING.search(where) and not SEARCH_FIELD.search(target):
             return "envoi d'un message"
     if name == "click":
         if RISKY_CLICK.search(ctx.get("element_name", "")):

@@ -111,6 +111,26 @@
 ### Confidentialité
 - En mode agent, le texte de la fenêtre active (noms des boutons, champs, messages visibles) part chez Groq.
 
+## 12/11/2026 : « à la perfection » (essais réels sur la machine)
+
+### Problèmes trouvés en conditions réelles et corrigés
+| Problème | Cause | Correction |
+|---|---|---|
+| Rien ne se passait | contrôle coupé par chaque redémarrage du moteur, bouton grisé sans caméra | état du contrôle conservé (sauf STOP), activable sans caméra, bandeau d'alerte, cause de chaque STOP journalisée |
+| Charabia (« Oufnu notbuk ») | whisper turbo, voix faible, bruit | whisper-large-v3, voix normalisée, phrases à faible confiance écartées (« mal entendu ») |
+| Tâches lancées par « Non, oui » | aucun filtre | moins de 3 mots utiles = pas de tâche |
+| Groq 429 en boucle | tout l'écran renvoyé à chaque étape, 8 000 jetons/min par modèle | seul le dernier écran est envoyé, modèle choisi selon le quota restant, attente puis repli |
+| Groq 400 (outil « commentary », JSON invalide) | défaut des modèles gpt-oss | nouvel essai puis autre modèle |
+| Clic sur « Ouvrir le profil » de Chrome | contenu des pages web non lu, Chrome relancé (sélecteur de profils) | lecture de la page web (document titré) + adresse, fenêtre déjà ouverte réactivée au lieu d'être relancée |
+| Étapes refaites, Alt+Tab au hasard | écran lu avant la fin du chargement | attente du changement de titre après Entrée, clic, Ctrl+T… |
+| Adresse tapée sans Entrée | deux étapes séparées | type_text(submit=true) |
+
+### Mesuré
+- « Dans un nouvel onglet, cherche HANDIFY Bénin sur Google » : 10 s, 3 étapes, réussi.
+- « Dans un nouvel onglet, cherche Anthropic sur LinkedIn » : 12 s, 2 étapes, réussi (avant : 38 s, mauvais profil Chrome, onglet en double).
+- WhatsApp Web lu correctement (champ de recherche, discussions). Envoi réel non testé (compte de l'utilisateur).
+- Tests : 38/38.
+
 ## Plan
 
 | Milestone | Contenu | Validation sur ta machine |

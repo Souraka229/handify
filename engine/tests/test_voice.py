@@ -171,3 +171,19 @@ def test_doubtful_or_tiny_utterances_never_start_a_task(monkeypatch):
     monkeypatch.setattr(S, "groq_key", lambda: "x")
     assert v.handle_text("Non, oui.")["result"] == "too_short"
     assert v.handle_text("Allez, ça.")["result"] == "too_short"
+
+
+def test_confirm_and_cancel_reach_the_agent():
+    _, v = svc()
+
+    class Ag:
+        state = "confirm"
+        got = None
+        def confirm(self, ok): self.got = ok
+        def answer(self, t): self.got = ("answer", t)
+    v.agent = a = Ag()
+    assert v.handle_text("Annule.")["result"] == "cancelled" and a.got is False
+    a.state = "confirm"
+    assert v.handle_text("Confirme !")["result"] == "done" and a.got is True
+    a.state = "asking"
+    assert v.handle_text("Paul Agossou")["result"] == "answered" and a.got == ("answer", "Paul Agossou")

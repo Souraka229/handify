@@ -19,6 +19,45 @@ URL = "https://api.groq.com/openai/v1/chat/completions"
 MODEL = "openai/gpt-oss-120b"
 MAX_STEPS = 25
 FALLBACKS = ["openai/gpt-oss-120b", "qwen/qwen3.8-27b", "openai/gpt-oss-20b"]
+TPM = 8000  # jetons/minute par modèle (offre Groq actuelle, lu dans les en-têtes)
+_QUOTA: dict[str, tuple[float, float]] = {}  # modèle -> (jetons restants, heure de remise à zéro)
+
+
+def _parse_reset(v: str | None) -> float:
+    """« 7.66s », « 1m2.5s », « 120ms » -> secondes."""
+    import re as _re
+    if not v:
+        return 60.0
+    v = v.strip()
+    try:
+        if v.endswith("ms"):
+            return float(v[:-2]) / 1000
+        m = _re.fullmatch(r"(?:([0-9]+)m)?(?:([0-9.]+)s)?", v)
+        if m and (m.group(1) or m.group(2)):
+            return int(m.group(1) or 0) * 60 + float(m.group(2) or 0)
+    except ValueError:
+        pass
+    return 60.0
+
+
+def _model_order(preferred: str) -> list[str]:
+    """Le modèle préféré s'il a de la marge, sinon celui qui a le plus de jetons restants."""
+    now = time.time()
+    def left(m):
+        rem, reset = _QUOTA.get(m, (TPM, 0))
+        return TPM if now >= reset else rem
+    models = [preferred] + [m for m in FALLBACKS if m != preferred]
+    if left(preferred) >= 4500:
+        return models
+    return sorted(models, key=left, reverse=True)
+
+
+def _foreground_title() -> str:
+    import ctypes
+    u32 = ctypes.windll.user32
+    buf = ctypes.create_unicode_buffer(300)
+    u32.GetWindowTextW(u32.GetForegroundWindow(), buf, 300)
+    return buf.value
 
 SYSTEM = """Tu es HANDIFY, un agent qui accomplit des tâches sur le PC Windows 11 de l'utilisateur, en autonomie,
 comme le ferait une personne au clavier et à la souris. L'utilisateur te parle à voix haute.
@@ -27,6 +66,14 @@ résultat, continue jusqu'à ce que la tâche soit finie, puis appelle finish av
 - Windows est en français : noms d'applications français (Bloc-notes, Paramètres, Explorateur de fichiers,
   Calculatrice). Ouvre les applications avec open_app. Navigateur : press_keys ctrl+l puis type_text de l'adresse puis enter.
 - Pour cliquer, utilise le numéro [n] de l'élément vu dans la DERNIÈRE observation.
+- Taper puis valider : type_text avec submit=true (une seule étape). N'oublie jamais de valider une adresse.
+- Chercher sur le web : ctrl+t (nouvel onglet), type_text de la recherche avec submit=true : Chrome cherche sur Google.
+  Ne tape pas d'URL de recherche à la main, n'enchaîne pas ctrl+l/esc inutilement.
+- Chercher une personne ou une entreprise sur LinkedIn : ctrl+t, puis type_text
+  « linkedin.com/search/results/all/?keywords=Prénom%20Nom » avec submit=true.
+- Vérifie chaque étape avec « Adresse de la page » et le titre de la fenêtre : si l'adresse a changé comme prévu,
+  l'étape a réussi, passe à la suite. Ne refais pas une étape réussie.
+- Ne clique JAMAIS sur les boutons du navigateur lui-même (profil, extensions, favoris, menu de Chrome).
 - Si une info indispensable manque (destinataire, texte exact...), utilise ask_user. Ne devine jamais un destinataire.
 - Quand l'utilisateur t'apprend quelque chose de durable (un contact, une préférence), utilise remember.
 - Utilise ta mémoire (ci-dessous) pour résoudre « Paul », « mon groupe », etc.
@@ -41,6 +88,7 @@ class Agent:
         from handify.agent.screen import snapshot
         self.gate, self.memory, self.model = gate, memory or Memory(), model
         self.snapshot_fn = snapshot_fn or snapshot
+        self._real_screen = snapshot_fn is None  # attente de chargement seulement sur le vrai écran
         self.chat_fn = chat_fn or self._chat
         self.prefs_fn = prefs_fn or (lambda: {})
         self.state = "idle"          # idle, running, asking, confirm, done, error
@@ -205,8 +253,10 @@ class Agent:
             return "contrôle désactivé"
         if name == "open_app":
             ok = self._open_app(str(a.get("name", ""))[:60])
+            if ok and getattr(self, "last_open", "") == "activated":
+                label = f"Passer sur {a.get('name')} (déjà ouvert)"
             self._step(label, "ok" if ok else "fail")
-            return (f"{a.get('name')} est ouvert. Écran :\n" if ok else
+            return (f"{a.get('name')} est ouvert (au premier plan). Écran :\n" if ok else
                     f"{a.get('name')} ne s'est pas ouvert (nom introuvable dans la recherche ?). Essaie un autre nom "
                     "ou le site web. Écran :\n") + self._observe()
         elif name == "press_keys":
@@ -217,6 +267,11 @@ class Agent:
         elif name == "type_text":
             g.type_human(str(a.get("text", ""))[:2000])
             self._ctx["typed_since_focus"] = True
+            if a.get("submit"):
+                time.sleep(0.15)
+                g.hotkey("enter")
+                self._ctx["typed_since_focus"] = False
+                self._ctx["last_target"] = ""
         elif name == "click":
             l, t, r, b = self._rects[int(a["element"])]
             g.glide_to((l + r) // 2, (t + b) // 2)
@@ -231,13 +286,41 @@ class Agent:
         else:
             return f"outil inconnu : {name}"
         self._step(label)
-        time.sleep(0.6)
+        ks = a.get("keys", []) if name == "press_keys" else []
+        if self._real_screen and (name == "click" or "enter" in ks or (name == "type_text" and a.get("submit"))):
+            self._settle()
+        elif self._real_screen and ks and ("tab" in ks or ks[-1] in ("t", "w", "n", "l") and ks[0] in ("ctrl", "alt")):
+            self._settle(1.5)  # nouvel onglet, changement d'onglet ou de fenêtre : on laisse l'écran se redessiner
+        else:
+            time.sleep(0.4)
         return f"fait. Écran :\n{self._observe()}"
+
+    def _settle(self, max_wait: float = 3.0) -> None:
+        """Après Entrée ou un clic : attend que la page ou la fenêtre change (chargement), 3 s max."""
+        try:
+            before = _foreground_title()
+        except Exception:  # noqa: BLE001
+            time.sleep(1.0)
+            return
+        end = time.time() + max_wait
+        time.sleep(0.35)
+        while time.time() < end:
+            if _foreground_title() != before:
+                time.sleep(0.8)  # le contenu finit de s'afficher
+                return
+            time.sleep(0.25)
 
     def _open_app(self, name: str) -> bool:
         """Comme une personne : touche Windows, frappe le nom, attend les résultats, Entrée,
         puis vérifie qu'une nouvelle fenêtre est bien au premier plan (8 s max)."""
         g = self.gate
+        if self._real_screen:  # déjà ouverte ? on passe dessus au lieu d'en relancer une (profil Chrome, doublons)
+            from handify.agent.windows import activate, find_window
+            h = find_window(name)
+            if h and activate(h):
+                self.last_open = "activated"
+                return True
+        self.last_open = "launched"
         before = (self._ctx.get("app"), self._ctx.get("window"))
         shell = {"SearchHost.exe", "StartMenuExperienceHost.exe", "SearchApp.exe", "ShellExperienceHost.exe"}
         g.hotkey("win")
@@ -269,7 +352,7 @@ class Agent:
         if not key:
             raise RuntimeError("Clé Groq absente")
         last = ""
-        for model in [self.model] + [m for m in FALLBACKS if m != self.model]:
+        for model in _model_order(self.model):
             for attempt in range(2):
                 if self.state not in ("running",):
                     raise RuntimeError("tâche arrêtée")
@@ -277,6 +360,11 @@ class Agent:
                     "model": model, "messages": _compact(msgs), "tools": TOOLS, "tool_choice": "auto",
                     "temperature": 0.2, "max_completion_tokens": 900,
                     **({"reasoning_effort": "low"} if model.startswith("openai/") else {})})
+                try:
+                    _QUOTA[model] = (float(r.headers.get("x-ratelimit-remaining-tokens", TPM)),
+                                     time.time() + _parse_reset(r.headers.get("x-ratelimit-reset-tokens")))
+                except (TypeError, ValueError):
+                    pass
                 if r.status_code == 429:
                     wait = _retry_after(r)
                     last = f"limite Groq sur {model}"
@@ -287,6 +375,11 @@ class Agent:
                         self.message = ""
                         continue
                     break  # modèle suivant
+                if r.status_code == 400 and ("validation failed" in r.text or "tool_use_failed" in r.text):
+                    # gpt-oss invente parfois un outil (« commentary ») : on redemande, puis autre modèle
+                    last = f"réponse invalide de {model}"
+                    log.warning("%s : %s", last, r.text[:120])
+                    continue
                 if r.status_code >= 400:
                     raise RuntimeError(f"Groq {r.status_code} : {r.text[:150]}")
                 m = r.json()["choices"][0]["message"]
