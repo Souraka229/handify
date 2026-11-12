@@ -35,5 +35,5 @@ jobs:
           node-version: "24"
           cache: npm
           cache-dependency-path: desktop/package-lock.json
-      - run: npm ci
+      - run: npm install --no-audit --no-fund  # npm ci refuse des dépendances optionnelles propres à la plateforme (@emnapi)
       - run: npx tsc --noEmit
