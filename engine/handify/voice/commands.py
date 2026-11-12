@@ -100,7 +100,8 @@ def parse(text: str) -> Action | None:
 
 
 FILLERS = {"ah", "oh", "ho", "eh", "euh", "heu", "hum", "hmm", "bon", "alors", "ok", "okay", "bonjour", "salut",
-           "hey", "merci", "voila", "oui", "ca", "va", "donc", "hello", "hi", "so", "well", "handify"}
+           "hey", "merci", "voila", "oui", "non", "ca", "va", "donc", "hello", "hi", "so", "well", "handify",
+           "allez", "bah", "ben", "quoi", "hein", "voila", "si", "yes", "no", "eh", "ouais"}
 _SPLIT = re.compile(r"[.;!?,]+|\s+(?:et|puis|ensuite|apres|and|then)\s+", re.I)
 MAX_ACTIONS = 5
 

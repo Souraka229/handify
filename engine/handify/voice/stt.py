@@ -17,7 +17,7 @@ import numpy as np
 
 log = logging.getLogger("voice.stt")
 GROQ_URL = "https://api.groq.com/openai/v1/audio/transcriptions"
-GROQ_MODEL = "whisper-large-v3-turbo"
+GROQ_MODEL = "whisper-large-v3"  # mesuré : plus juste que turbo en français (« Écrit… », « Nouvel onglet »), même latence
 # Vocabulaire des commandes : oriente Whisper (« nouvel onglet » et non « Nouvelle Honglei »)
 PROMPT = {"fr": "Clic, double-clic, clic droit, nouvel onglet, copie, colle, annule, descends, écris, ouvre, stop.",
           "en": "Click, double click, right click, new tab, copy, paste, undo, scroll down, type, open, stop."}
@@ -42,12 +42,27 @@ def to_wav(audio: np.ndarray, sr: int = 16000) -> bytes:
     return buf.getvalue()
 
 
+def normalize(audio: np.ndarray, target: float = 0.5) -> np.ndarray:
+    """Remonte une voix faible (micro loin) sans saturer : crête ramenée à 0,5."""
+    peak = float(np.abs(audio).max()) if audio.size else 0.0
+    if peak < 1e-4:
+        return audio
+    return (audio * min(target / peak, 8.0)).astype(np.float32)
+
+
 @dataclass
 class Transcript:
     text: str
     lang: str
     source: str      # "groq" ou "local"
     seconds: float
+    logprob: float = 0.0     # confiance moyenne de Whisper (plus bas = plus douteux)
+    no_speech: float = 0.0   # probabilité que ce ne soit pas de la parole
+
+    @property
+    def doubtful(self) -> bool:
+        """Charabia probable (bruit, voix lointaine, TV) : mieux vaut ne rien faire."""
+        return self.no_speech > 0.5 or self.logprob < -0.85
 
 
 class STT:
@@ -78,24 +93,32 @@ class STT:
         if self.language != "auto":
             data["language"] = self.language  # pas de prompt : large-v3 le recopiait au lieu de transcrire
         r = httpx.post(GROQ_URL, headers={"Authorization": f"Bearer {key}"}, data=data,
-                       files={"file": ("prise.wav", to_wav(audio), "audio/wav")}, timeout=12)
+                       files={"file": ("prise.wav", to_wav(normalize(audio)), "audio/wav")}, timeout=15)
         r.raise_for_status()
         j = r.json()
         lang = j.get("language") or self.language
         lang = {"french": "fr", "english": "en"}.get(str(lang).lower(), lang)
-        return Transcript(j.get("text", "").strip(), lang, "groq", time.time() - t0)
+        segs = j.get("segments") or []
+        dur = sum(max(sg.get("end", 0) - sg.get("start", 0), 0.01) for sg in segs) or 1.0
+        lp = sum(sg.get("avg_logprob", 0) * max(sg.get("end", 0) - sg.get("start", 0), 0.01) for sg in segs) / dur if segs else 0.0
+        ns = min((sg.get("no_speech_prob", 0) for sg in segs), default=0.0)
+        return Transcript(j.get("text", "").strip(), lang, "groq", time.time() - t0, round(lp, 2), round(ns, 2))
 
     def _local_stt(self, audio: np.ndarray, t0: float) -> Transcript:
         if self._local is None:
             from faster_whisper import WhisperModel
             self._local = WhisperModel(str(LOCAL_MODEL), device="cpu", compute_type="int8", cpu_threads=4)
+        audio = normalize(audio)
         segs, info = self._local.transcribe(audio, language=None if self.language == "auto" else self.language,
                                             beam_size=1, vad_filter=False,
                                             initial_prompt=PROMPT.get(self.language))
+        segs = list(segs)
         text = " ".join(s.text.strip() for s in segs).strip()
+        lp = float(np.mean([s.avg_logprob for s in segs])) if segs else 0.0
+        ns = float(min((s.no_speech_prob for s in segs), default=0.0))
         if _echoes_prompt(text, self.language):
             text = ""
-        return Transcript(text, info.language, "local", time.time() - t0)
+        return Transcript(text, info.language, "local", time.time() - t0, round(lp, 2), round(ns, 2))
 
 
 def _echoes_prompt(text: str, lang: str) -> bool:

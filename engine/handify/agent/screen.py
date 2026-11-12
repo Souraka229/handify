@@ -47,7 +47,7 @@ def _process_name(pid: int) -> str:
         return ""
 
 
-def snapshot(max_elems: int = 70, budget_s: float = 1.5, max_depth: int = 25) -> Snapshot:
+def snapshot(max_elems: int = 45, budget_s: float = 1.5, max_depth: int = 25) -> Snapshot:
     import uiautomation as auto
     t0 = time.time()
     snap = Snapshot()

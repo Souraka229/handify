@@ -18,6 +18,7 @@ log = logging.getLogger("agent")
 URL = "https://api.groq.com/openai/v1/chat/completions"
 MODEL = "openai/gpt-oss-120b"
 MAX_STEPS = 25
+FALLBACKS = ["openai/gpt-oss-120b", "qwen/qwen3.8-27b", "openai/gpt-oss-20b"]
 
 SYSTEM = """Tu es HANDIFY, un agent qui accomplit des tâches sur le PC Windows 11 de l'utilisateur, en autonomie,
 comme le ferait une personne au clavier et à la souris. L'utilisateur te parle à voix haute.
@@ -144,7 +145,7 @@ class Agent:
         self._ctx.update(app=snap.app, window=snap.window, focus=getattr(snap, "focus", ""))
         self._rects = snap.rects
         self._names = {e["id"]: e["name"] for e in snap.elements}
-        return snap.as_text()[:6000]
+        return snap.as_text()[:3200]
 
     # --- outils ------------------------------------------------------
     def _run_tool(self, name: str, a: dict) -> str:
@@ -262,20 +263,88 @@ class Agent:
         return False
 
     def _chat(self, msgs: list[dict]) -> dict:
+        """Appel Groq. Limite de débit (429) : on attend ce que Groq indique, puis on change de modèle."""
         import httpx
         key = groq_key()
         if not key:
             raise RuntimeError("Clé Groq absente")
-        r = httpx.post(URL, headers={"Authorization": f"Bearer {key}"}, timeout=40, json={
-            "model": self.model, "messages": msgs, "tools": TOOLS, "tool_choice": "auto",
-            "temperature": 0.2, "reasoning_effort": "low", "max_completion_tokens": 1200})
-        if r.status_code >= 400:
-            raise RuntimeError(f"Groq {r.status_code} : {r.text[:150]}")
-        m = r.json()["choices"][0]["message"]
-        out = {"role": "assistant", "content": m.get("content") or ""}
-        if m.get("tool_calls"):
-            out["tool_calls"] = [{"id": c["id"], "type": "function", "function": c["function"]} for c in m["tool_calls"]]
-        return out
+        last = ""
+        for model in [self.model] + [m for m in FALLBACKS if m != self.model]:
+            for attempt in range(2):
+                if self.state not in ("running",):
+                    raise RuntimeError("tâche arrêtée")
+                r = httpx.post(URL, headers={"Authorization": f"Bearer {key}"}, timeout=40, json={
+                    "model": model, "messages": _compact(msgs), "tools": TOOLS, "tool_choice": "auto",
+                    "temperature": 0.2, "max_completion_tokens": 900,
+                    **({"reasoning_effort": "low"} if model.startswith("openai/") else {})})
+                if r.status_code == 429:
+                    wait = _retry_after(r)
+                    last = f"limite Groq sur {model}"
+                    log.warning("%s : attente %.1f s", last, wait)
+                    if attempt == 0 and wait <= 12:
+                        self.message = f"Groq est saturé, je patiente {wait:.0f} s…"
+                        time.sleep(wait)
+                        self.message = ""
+                        continue
+                    break  # modèle suivant
+                if r.status_code >= 400:
+                    raise RuntimeError(f"Groq {r.status_code} : {r.text[:150]}")
+                m = r.json()["choices"][0]["message"]
+                out = {"role": "assistant", "content": m.get("content") or ""}
+                if m.get("tool_calls"):
+                    out["tool_calls"] = [{"id": c["id"], "type": "function", "function": c["function"]} for c in m["tool_calls"]]
+                else:
+                    tc = _text_tool_call(out["content"])
+                    if tc:
+                        out["tool_calls"] = [tc]
+                return out
+        raise RuntimeError(f"Quota Groq atteint ({last}). Réessayez dans une minute.")
+
+
+def _compact(msgs: list[dict]) -> list[dict]:
+    """Seul le dernier écran est envoyé en entier : les anciens sont réduits à leur 1re ligne
+    (divise par 3 à 5 les jetons envoyés, d'où moins de limites Groq)."""
+    last_tool = max((i for i, m in enumerate(msgs) if m.get("role") == "tool"), default=-1)
+    out = []
+    for i, m in enumerate(msgs):
+        if m.get("role") == "tool" and i != last_tool and len(m.get("content", "")) > 200:
+            head = m["content"].split("Écran", 1)[0].strip() or m["content"][:120]
+            m = {**m, "content": head[:200] + " (écran précédent omis)"}
+        out.append(m)
+    return out
+
+
+def _retry_after(r) -> float:
+    import re as _re
+    try:
+        h = r.headers.get("retry-after")
+        if h:
+            return float(h)
+        m = _re.search(r"try again in ([0-9.]+)s", r.text)
+        if m:
+            return float(m.group(1)) + 0.5
+    except (ValueError, TypeError):
+        pass
+    return 15.0
+
+
+def _text_tool_call(content: str) -> dict | None:
+    """Le modèle écrit parfois l'appel d'outil en texte ({"type":"finish","arguments":{...}}) : on l'exécute."""
+    from handify.agent.tools import TOOLS as _T
+    names = {t["function"]["name"] for t in _T}
+    t = (content or "").strip()
+    if not t.startswith("{"):
+        return None
+    try:
+        d = json.loads(t)
+    except json.JSONDecodeError:
+        return None
+    name = d.get("name") or d.get("type") or d.get("tool")
+    args = d.get("arguments") or d.get("args") or d.get("parameters") or {}
+    if name in names and isinstance(args, dict):
+        return {"id": f"txt{int(time.time() * 1000)}", "type": "function",
+                "function": {"name": name, "arguments": json.dumps(args, ensure_ascii=False)}}
+    return None
 
 
 def _plain(text: str) -> str:

@@ -18,7 +18,7 @@ import re
 from handify.agent.agent import Agent
 from handify.agent.memory import Memory
 from handify.agent.planner import Plan, Planner
-from handify.voice.commands import Action, norm, parse_many
+from handify.voice.commands import FILLERS, Action, norm, parse_many
 from handify.voice.recorder import ContinuousListener, Recorder
 from handify.voice.stt import STT, groq_key
 
@@ -84,6 +84,10 @@ class VoiceService:
             if HALLUCINATIONS.search(tr.text.strip()):
                 return
             entry = {"t": time.time(), "text": tr.text, "src": tr.source, "stt_s": round(tr.seconds, 2)}
+            if tr.doubtful:
+                if not live or WAKE.search(tr.text) or time.time() < self.window_until:
+                    self.history.append({**entry, "result": "inaudible"})
+                return
             if live and not self._addressed(tr.text):
                 return  # conversation autour de l'ordinateur : ignorée, rien n'est gardé
             entry.update(self.handle_text(WAKE.sub(" ", tr.text).strip(" ,.")))
@@ -143,6 +147,9 @@ class VoiceService:
         if ag is not None and groq_key():
             if not self.gate.enabled:
                 return {"result": "disabled"}
+            meaningful = [w for w in t.split() if w not in FILLERS and len(w) > 1]
+            if len(meaningful) < 3:  # « Non, oui », « Allez, ça » : pas une tâche
+                return {"result": "too_short"}
             ag.start(text)
             return {"result": "agent", "action": "Tâche lancée"}
         if self.planner and groq_key() and self.stt.groq_error is None:
