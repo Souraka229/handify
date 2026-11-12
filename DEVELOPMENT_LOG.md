@@ -1,0 +1,70 @@
+# Journal de développement HANDIFY
+
+## 12/11/2026 : Milestone 0, découverte
+
+### Fait
+- Audit matériel complet : `hardware_report.md`.
+- Recherche et licences de 17 briques : `RESEARCH_AND_TECH_SELECTION.md`.
+- Clé Groq vérifiée (HTTP 200) et rangée dans le Gestionnaire d'identifiants Windows (service `handify`, compte `groq_api_key`). Elle n'est écrite dans aucun fichier.
+- Benchmark réel de planification Groq : 1,3 à 2,9 s par plan JSON strict.
+- RAM libérée : arrêt de VISION AI et d'Ollama (1,0 Go libre → 2,9 Go libres).
+
+### Constats
+- RAM libre très faible : Chrome occupe 7,3 Go.
+- RAM en simple canal (une barrette 16 Go DDR4-2400) : LLM local lent.
+- Les LLM testés ne marquent pas l'envoi d'un message comme « à confirmer » et ajoutent parfois un appui « Entrée » : le risque sera calculé par le moteur, jamais par le LLM.
+- openWakeWord écarté (modèles non commerciaux), YOLOv8 écarté (AGPL).
+
+### Décisions prises de façon autonome (réversibles)
+- Nouveau dossier `C:\Users\DELL\HANDIFY`, qui reprend le code de VISION AI (MIT, le tien).
+- Win32 SendInput à la place de PyAutoGUI pour la souris et le clavier.
+- Grammaire de commandes sans LLM pour les actions simples.
+
+### Décisions en attente de ton accord
+1. Application de bureau : Tauri 2 (installation de Rust + VS Build Tools) ou pywebview.
+2. Ce qui part chez Groq : texte seulement (recommandé), ou aussi l'audio pour une meilleure transcription.
+3. Langue par défaut et mode micro : push-to-talk (recommandé) ou mot d'activation permanent.
+4. LLM local hors-ligne : Qwen3.5-2B (recommandé) ou rien au départ.
+
+## 12/11/2026 : Milestone 1, prototype (en validation)
+
+### Décision
+- Application de bureau : **Tauri 2** (accord donné par « go »). Rust 1.99 et VS Build Tools 2022 installés.
+
+### Fait
+- Moteur Python `engine/handify` : caméra, MediaPipe, machine à états du contrôle, porte de sécurité, Win32 SendInput, gestionnaire de performance adaptatif, configuration persistante (%APPDATA%\Handify), API locale avec jeton, raccourci global Ctrl+Alt+Échap.
+- Application `desktop/` : fenêtre principale (Contrôle, Calibration, Gestes), panneau flottant toujours visible, icône avec STOP, STOP de secours côté Rust (relâche la souris et coupe le moteur s'il ne répond plus), chien de garde qui relance le moteur, arrêt du moteur si l'application disparaît, thème clair/sombre.
+- Gestes : déplacement type trackpad avec accélération, pincement = clic, double pincement = double-clic natif, pincement maintenu = glisser, deux doigts = défilement vertical, trois doigts = horizontal, poing = pause, paume immobile = veille/réveil.
+
+### Mesuré sur la machine
+| Mesure | Valeur |
+|---|---|
+| Moteur dans l'app, caméra active, sans main | 29,4 FPS, 19 ms/image, CPU 9,6 %, RAM 184 Mo |
+| Veille légère (pas de main, cadence réduite) | 10 FPS, CPU 4,3 %, RAM 171 Mo |
+| Win32 SendInput | 0,13 ms par action, déplacement exact au pixel |
+| Application Tauri (fenêtre) | 39 Mo |
+| Tests automatisés | 17/17 |
+
+### Problèmes rencontrés et corrigés
+- Le curseur bougeait pendant les 2 images de stabilisation d'un pincement ou d'un poing : gel immédiat dès la 1re image.
+- Un poing avec le pouce sur l'index pouvait cliquer : un pincement exige un autre doigt tendu.
+- Le moteur lancé par l'app mourait sans trace (rechargement du mode dev) : journal console, chien de garde, surveillance du processus parent.
+- L'interface ne réessayait pas si le premier contact avec le moteur échouait.
+
+### Pas encore validé
+- Contrôle réel avec ta main (activation du contrôle, gestes, taux de faux clics) : à faire avec toi.
+- Deux mains, installateur, onboarding : milestones suivants.
+
+## Plan
+
+| Milestone | Contenu | Validation sur ta machine |
+|---|---|---|
+| 1. Prototype | App de bureau + panneau flottant, caméra, curseur (mode trackpad), clic, double-clic, glisser, scroll vertical/horizontal, calibration, STOP global | FPS, latence curseur, taux de faux clics sur 5 min |
+| 2. Voix | Micro, VAD, push-to-talk, commandes FR/EN sans LLM, dictée dans un champ | Latence voix → action, précision sur 50 commandes |
+| 3. Agent IA | Planificateur Groq, politique de risque, UI Automation, vérification de chaque étape, journal d'audit | Scénarios réels : ouvrir une app, ranger les fenêtres, préparer un message |
+| 4. Workflows | Création en langage naturel, éditeur, déclencheurs geste/voix, SQLite, versions | Créer, tester, rejouer 3 workflows |
+| 5. Interaction avancée | Deux mains, gestes dynamiques (DTW), adaptateurs Chrome/WhatsApp/VS Code/IntelliJ, accessibilité | Tests par application |
+| 6. Production | Installateur, mises à jour, rapports d'erreur, documentation, revue des licences | Installation sur une session Windows propre |
+
+## Prochaine étape
+Attente de la décision 1 (application de bureau), puis démarrage du milestone 1.

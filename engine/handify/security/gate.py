@@ -1,0 +1,94 @@
+"""Porte de sécurité : toute action sur Windows passe par ici.
+
+- fermée par défaut ;
+- STOP immédiat : ferme la porte et relâche tout bouton enfoncé ;
+- chaque action est comptée pour le journal (pas de capture d'écran, pas de frappe enregistrée).
+"""
+from __future__ import annotations
+
+import logging
+import threading
+import time
+from collections import deque
+
+log = logging.getLogger("security.gate")
+
+
+class InputGate:
+    def __init__(self, backend):
+        self.io = backend            # Win32Input (ou faux backend dans les tests)
+        self.enabled = False
+        self.down: set[str] = set()  # boutons actuellement enfoncés
+        self._frac = (0.0, 0.0)
+        self._lock = threading.Lock()
+        self.journal: deque = deque(maxlen=200)
+        self.stops = 0
+
+    # --- état -------------------------------------------------------
+    def enable(self) -> None:
+        with self._lock:
+            self.enabled = True
+        self._log("enable")
+
+    def stop(self, reason: str = "manual") -> None:
+        """Arrêt d'urgence : idempotent, sûr depuis n'importe quel thread."""
+        with self._lock:
+            self.enabled = False
+            for b in list(self.down):
+                try:
+                    self.io.button(b, False)
+                except Exception:  # noqa: BLE001 - un STOP ne doit jamais échouer
+                    log.exception("relâchement %s", b)
+            self.down.clear()
+            self.stops += 1
+        self._log("stop", reason)
+
+    def _log(self, kind: str, detail: str = "") -> None:
+        self.journal.append((time.time(), kind, detail))
+
+    # --- actions (sans effet si la porte est fermée) ----------------
+    def move_relative(self, dx: float, dy: float) -> None:
+        if not self.enabled:
+            return
+        x0, y0 = self.io.position()
+        vx, vy, vw, vh = self.io.virtual_screen()
+        fx, fy = self._frac
+        tx = min(max(x0 + dx + fx, vx), vx + vw - 1)
+        ty = min(max(y0 + dy + fy, vy), vy + vh - 1)
+        ix, iy = int(round(tx)), int(round(ty))
+        self._frac = (tx - ix, ty - iy)
+        if (ix, iy) != (x0, y0):
+            self.io.move_to(ix, iy)
+
+    def move_absolute(self, nx: float, ny: float) -> None:
+        """nx, ny dans [0, 1] sur le bureau virtuel."""
+        if not self.enabled:
+            return
+        vx, vy, vw, vh = self.io.virtual_screen()
+        self.io.move_to(vx + min(max(nx, 0), 1) * (vw - 1), vy + min(max(ny, 0), 1) * (vh - 1))
+
+    def click(self, button: str = "left", count: int = 1) -> None:
+        if self.enabled and button in ("left", "right") and count in (1, 2):
+            self.io.click(button, count)
+            self._log("click", f"{button}x{count}")
+
+    def press(self, button: str = "left") -> None:
+        if self.enabled and button not in self.down:
+            self.io.button(button, True)
+            self.down.add(button)
+            self._log("press", button)
+
+    def release(self, button: str = "left") -> None:
+        if button in self.down:  # toujours autorisé, même porte fermée
+            self.io.button(button, False)
+            self.down.discard(button)
+            self._log("release", button)
+
+    def scroll(self, vertical: int = 0, horizontal: int = 0) -> None:
+        if self.enabled:
+            self.io.scroll(max(-1200, min(1200, int(vertical))), max(-1200, min(1200, int(horizontal))))
+
+    def hotkey(self, *keys: str) -> None:
+        if self.enabled:
+            self.io.hotkey(*keys)
+            self._log("hotkey", "+".join(keys))

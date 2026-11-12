@@ -1,0 +1,18 @@
+# Python
+engine/.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+# modèles téléchargés
+engine/models/*.task
+engine/models/*.onnx
+engine/models/*.gguf
+# frontend / Rust
+desktop/node_modules/
+desktop/dist/
+desktop/src-tauri/target/
+desktop/src-tauri/gen/schemas/
+# secrets : jamais versionnés
+*.env
+.env*
+session.json
