@@ -123,8 +123,8 @@ class Agent:
             self.memory.log_task(self.task, "erreur")
 
     def _finish(self, summary: str) -> None:
+        self.memory.log_task(self.task, summary)  # écrit avant d'annoncer « terminé »
         self.state, self.message = "done", summary
-        self.memory.log_task(self.task, summary)
         if self.on_done:
             self.on_done(summary)
 

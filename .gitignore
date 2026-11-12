@@ -16,3 +16,6 @@ desktop/src-tauri/gen/schemas/
 *.env
 .env*
 session.json
+
+# modèles téléchargés (gros fichiers, jamais dans git)
+engine/models/

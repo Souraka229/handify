@@ -156,7 +156,7 @@ def test_open_names_with_et_inside_words():
     assert parse("Ouvre Photos").args == ("Photos",)
 
 
-def test_doubtful_or_tiny_utterances_never_start_a_task():
+def test_doubtful_or_tiny_utterances_never_start_a_task(monkeypatch):
     from handify.voice.stt import Transcript
     assert Transcript("Et seskelgues, Jésus-Krúm.", "fr", "groq", 1.0, logprob=-1.2).doubtful
     assert Transcript("Merci.", "fr", "groq", 1.0, no_speech=0.7).doubtful
@@ -168,6 +168,6 @@ def test_doubtful_or_tiny_utterances_never_start_a_task():
         def start(self, text): raise AssertionError("ne doit pas démarrer")
     v.agent = Boom()
     import handify.voice.service as S
-    S.groq_key = lambda: "x"
+    monkeypatch.setattr(S, "groq_key", lambda: "x")
     assert v.handle_text("Non, oui.")["result"] == "too_short"
     assert v.handle_text("Allez, ça.")["result"] == "too_short"
