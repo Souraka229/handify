@@ -100,3 +100,8 @@ h1 { font-size: 20px; font-weight: 620; margin: 0 0 4px; }
 .voicelog li { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; border-top: 1px solid var(--edge); }
 .voicelog .ok { color: var(--ok); }
 .spin { animation: spin 1s linear infinite; } @keyframes spin { to { transform: rotate(360deg); } }
+
+.voicelog li > span:first-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.voicelog .reply { font-style: normal; color: var(--accent); }
+.voicelog .steps { font-style: normal; font-size: 11px; opacity: .7; overflow-wrap: anywhere; }
+.banner.ask { border-color: var(--accent); }

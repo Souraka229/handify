@@ -76,8 +76,7 @@ class STT:
         import httpx
         data = {"model": GROQ_MODEL, "response_format": "verbose_json", "temperature": "0"}
         if self.language != "auto":
-            data["language"] = self.language
-            data["prompt"] = PROMPT.get(self.language, "")
+            data["language"] = self.language  # pas de prompt : large-v3 le recopiait au lieu de transcrire
         r = httpx.post(GROQ_URL, headers={"Authorization": f"Bearer {key}"}, data=data,
                        files={"file": ("prise.wav", to_wav(audio), "audio/wav")}, timeout=12)
         r.raise_for_status()
@@ -94,4 +93,14 @@ class STT:
                                             beam_size=1, vad_filter=False,
                                             initial_prompt=PROMPT.get(self.language))
         text = " ".join(s.text.strip() for s in segs).strip()
+        if _echoes_prompt(text, self.language):
+            text = ""
         return Transcript(text, info.language, "local", time.time() - t0)
+
+
+def _echoes_prompt(text: str, lang: str) -> bool:
+    """Whisper recopie parfois son prompt quand l'audio est court ou flou : on l'écarte."""
+    from handify.voice.commands import norm
+    words = norm(text).split()
+    vocab = set(norm(PROMPT.get(lang, "")).split())
+    return len(words) >= 4 and sum(w in vocab for w in words) / len(words) >= 0.6

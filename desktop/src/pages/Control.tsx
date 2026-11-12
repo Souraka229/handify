@@ -49,11 +49,12 @@ export default function Control({ s }: { s: Status }) {
               </div>
               {s.voice.listening && <div className="pinchbar" style={{ marginTop: 10 }}><i style={{ width: `${s.voice.level * 100}%` }} /></div>}
               <p className="muted" style={{ fontSize: 12, margin: "8px 0" }}>Ctrl+Alt+Espace partout. Ex. : « clic », « nouvel onglet », « descends », « écris bonjour », « ouvre bloc-notes », « stop ».</p>
-              {s.voice.pending && <div className="banner">« {s.voice.pending} » : dites « confirme » dans les 6 s.</div>}
+              {s.voice.pending && <div className="banner">En attente ({s.voice.pending}). Dites « confirme » ou « annule ».</div>}
+              {s.voice.question && !s.voice.pending && <div className="banner ask">{s.voice.question} (appuyez sur Parler pour répondre)</div>}
               {s.voice.groq_error && <div className="banner">{s.voice.groq_error} Transcription locale en attendant.</div>}
               {s.voice.error && <div className="banner">{s.voice.error}</div>}
               <ul className="voicelog">{[...s.voice.history].reverse().slice(0, 4).map((h) => (
-                <li key={h.t}><span>« {h.text || "…"} »</span><span className={"muted" + (h.result === "done" ? " ok" : "")}>{h.action ? h.action + " · " : ""}{VOICE_RESULT[h.result] ?? h.result}{h.src ? ` · ${h.src} ${h.stt_s}s` : ""}</span></li>))}</ul>
+                <li key={h.t + h.text}><span>« {h.text || "…"} »{h.reply && <em className="reply">{h.reply}</em>}{h.steps && h.steps.length > 0 && <em className="steps">{h.steps.join(" → ")}</em>}</span><span className={"muted" + (h.result === "done" ? " ok" : "")}>{h.action ? h.action + " · " : ""}{VOICE_RESULT[h.result] ?? h.result}{h.src ? ` · ${h.src} ${h.stt_s}s` : ""}</span></li>))}</ul>
             </div>)}
           <div className="grid" style={{ gridTemplateColumns: "1fr 1fr" }}>
             <Stat label="Images/s" value={m.fps ?? 0} />

@@ -14,7 +14,9 @@ def svc(enabled=True):
     g = InputGate(io)
     if enabled:
         g.enable()
-    return io, VoiceService(g, HandControl(g))
+    v = VoiceService(g, HandControl(g))
+    v.planner = None  # aucun appel réseau dans les tests
+    return io, v
 
 
 def test_grammar_fr_en_with_whisper_punctuation():
@@ -63,3 +65,60 @@ def test_closing_a_window_needs_confirmation():
 def test_unknown_goes_to_planner_later():
     _, v = svc()
     assert v.handle_text("range mes fenêtres côte à côte")["result"] == "unknown"
+
+
+def test_sentence_with_greetings_and_repeats():
+    io, v = svc()
+    assert v.handle_text("Ho, ho, ho. Clic, clic, clic, clic.")["result"] == "done"
+    assert [e for e in io.log if e[0] == "click"] == [("click", "left", 1)]
+    io2, v2 = svc()
+    v2.handle_text("Ah bonjour, nouvel onglet puis descends")
+    assert ("hotkey", "ctrl", "t") in io2.log and any(e[0] == "scroll" for e in io2.log)
+
+
+def test_engine_holds_the_send_step_whatever_the_llm_says():
+    from handify.agent.planner import sanitize
+    p = sanitize({"reply": "ok", "steps": [
+        {"do": "open", "app": "WhatsApp"}, {"do": "wait", "s": 99}, {"do": "hotkey", "keys": ["ctrl", "f"]},
+        {"do": "type", "text": "Paul"}, {"do": "hotkey", "keys": ["enter"]},
+        {"do": "type", "text": "Salut"}, {"do": "hotkey", "keys": ["enter"]},
+        {"do": "run", "cmd": "format c:"}, {"do": "hotkey", "keys": ["ctrl", "rm -rf"]}]})
+    assert p.hold_from == 6 and p.risk == "envoi"          # le 2e Entrée (envoi) attend « confirme »
+    assert p.steps[1]["s"] == 5                             # attente plafonnée
+    assert len(p.rejected) == 2 and len(p.steps) == 7       # étapes inconnues refusées
+
+
+def test_planner_flow_with_confirmation(monkeypatch):
+    import time as _t
+
+    import handify.voice.service as S
+    from handify.agent.planner import sanitize
+    io, v = svc()
+
+    class FakePlanner:
+        def plan(self, text):
+            return sanitize({"reply": "J'envoie.", "steps": [{"do": "open", "app": "WhatsApp"}, {"do": "type", "text": "Salut"},
+                                                            {"do": "hotkey", "keys": ["enter"]}]})
+    v.planner = FakePlanner()
+    monkeypatch.setattr(S, "groq_key", lambda: "x")
+    v.stt.groq_error = None
+    assert v.handle_text("envoie salut à tout le monde")["result"] == "confirm"
+    for _ in range(300):
+        if v.pending:
+            break
+        _t.sleep(0.02)
+    assert ("type", "Salut") in io.log and io.log[-1] == ("type", "Salut")  # l'envoi attend
+    assert v.handle_text("Confirme.")["result"] == "done"
+    n = len(io.log)
+    for _ in range(100):
+        if len(io.log) > n:
+            break
+        _t.sleep(0.02)
+    assert io.log[-1] == ("hotkey", "enter")
+
+
+def test_web_search_enter_is_not_held():
+    from handify.agent.planner import sanitize
+    p = sanitize({"steps": [{"do": "open", "app": "Chrome"}, {"do": "hotkey", "keys": ["ctrl", "l"]},
+                            {"do": "type", "text": "youtube.com/results?search_query=musique"}, {"do": "hotkey", "keys": ["enter"]}]})
+    assert p.hold_from is None

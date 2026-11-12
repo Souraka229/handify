@@ -78,6 +78,20 @@
 - Groq répond 403 « Access denied. Please check your network settings » sur toutes les routes depuis la sortie réseau actuelle (Norvège : VPN probable). Ce matin la clé répondait 200. En attendant : Whisper base local (~1,9 s par commande, vocabulaire de commandes injecté).
 - `models/whisper-small` incomplet (pas de model.bin).
 
+## 12/11/2026 : premier essai réel de la voix, agent Groq (début du milestone 3)
+
+### Constaté par l'utilisateur
+- Groq de nouveau joignable (~1,2 s par transcription), mais « rien ne se passe ».
+- Whisper recopiait la liste de mots donnée en prompt (« Clic, double-clic, clic droit… ») : prompt retiré côté Groq, recopie filtrée en local.
+- La grammaire exigeait une commande seule et exacte : « Ho, ho. Clic, clic, clic » échouait. Maintenant : mots de remplissage ignorés, répétitions fusionnées, phrases découpées (« nouvel onglet puis descends »).
+- Les demandes libres n'avaient pas de destinataire.
+
+### Fait
+- Planificateur Groq (openai/gpt-oss-20b, JSON) : 0,9 à 2,5 s. Pose une question si une info manque (destinataire, texte) et garde le contexte 2 min pour la réponse.
+- Le moteur vérifie chaque étape (liste blanche : ouvrir, attendre, raccourci, taper, défiler, clic) et calcule le risque : dans une messagerie, l'Entrée qui suit la dernière saisie attend « confirme » ; Alt+F4, Ctrl+W, Suppr aussi.
+- Interface : réponse de l'agent, étapes prévues, question en attente.
+- Tests : 27/27.
+
 ## Plan
 
 | Milestone | Contenu | Validation sur ta machine |

@@ -96,3 +96,41 @@ def parse(text: str) -> Action | None:
         app = _OPEN_RAW.sub("", re.sub(r"^(handify)\W+", "", text.strip(), flags=re.I), count=1).strip(" .!?")
         return Action("open", (app,), f"Ouvrir {app}")
     return None
+
+
+FILLERS = {"ah", "oh", "ho", "eh", "euh", "heu", "hum", "hmm", "bon", "alors", "ok", "okay", "bonjour", "salut",
+           "hey", "merci", "voila", "oui", "ca", "va", "donc", "hello", "hi", "so", "well", "handify"}
+_SPLIT = re.compile(r"[.;!?,]+|\s+(?:et|puis|ensuite|apres|and|then)\s+", re.I)
+MAX_ACTIONS = 5
+
+
+def _strip_fillers(seg: str) -> str:
+    words = seg.split()
+    while words and norm(words[0]) in FILLERS:
+        words.pop(0)
+    # « clic clic clic » -> « clic » : mots répétés à la suite fusionnés
+    out = [w for i, w in enumerate(words) if i == 0 or norm(w) != norm(words[i - 1])]
+    return " ".join(out)
+
+
+def parse_many(text: str) -> tuple[list[Action], bool]:
+    """Découpe une phrase parlée en commandes. Retourne (actions, tout_compris).
+
+    tout_compris = False : au moins un morceau n'est pas une commande simple, la phrase
+    entière ira au planificateur."""
+    whole = parse(_strip_fillers(text))
+    if whole is not None:  # cas simple, et dictée (dont le texte peut contenir des virgules)
+        return [whole], True
+    acts: list[Action] = []
+    understood = True
+    for seg in _SPLIT.split(text):
+        seg = _strip_fillers(seg.strip())
+        if not seg or all(norm(w) in FILLERS for w in seg.split()):
+            continue
+        a = parse(seg)
+        if a is None:
+            understood = False
+            continue
+        if not (acts and acts[-1].kind == a.kind and acts[-1].args == a.args):
+            acts.append(a)
+    return acts[:MAX_ACTIONS], understood and bool(acts)
