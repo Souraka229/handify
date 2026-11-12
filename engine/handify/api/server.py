@@ -76,6 +76,25 @@ def build_app(engine: Engine) -> FastAPI:
         """Même traitement qu'une phrase dite (tests, saisie clavier de secours)."""
         return engine.voice.handle_text(str(body.get("text", ""))[:500])
 
+    @app.post("/voice/handsfree", dependencies=[Depends(auth)])
+    def voice_handsfree(body: dict):
+        engine.config.update({"hands_free": bool(body.get("on")), "wake_required": bool(body.get("wake_required", True))})
+        return {"on": engine.voice.set_hands_free(bool(body.get("on")), bool(body.get("wake_required", True)))}
+
+    @app.post("/agent/cancel", dependencies=[Depends(auth)])
+    def agent_cancel():
+        if engine.voice.agent:
+            engine.voice.agent.cancel()
+        return {"ok": True}
+
+    @app.post("/memory/forget", dependencies=[Depends(auth)])
+    def memory_forget(body: dict):
+        return {"ok": engine.voice.memory.forget(int(body.get("id", 0)))}
+
+    @app.post("/memory/add", dependencies=[Depends(auth)])
+    def memory_add(body: dict):
+        return engine.voice.memory.remember(str(body.get("text", ""))[:300])
+
     @app.get("/cameras", dependencies=[Depends(auth)])
     def cameras():
         from handify.vision.camera import Camera

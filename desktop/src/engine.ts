@@ -17,11 +17,14 @@ export type Status = {
 };
 
 export type VoiceEntry = { t: number; text: string; src?: string; stt_s?: number; result: string; action?: string; detail?: string; reply?: string; steps?: string[] };
-export type Voice = { listening: boolean; busy: boolean; level: number; error: string | null; groq: boolean; groq_error: string | null; language: string; pending: string | null; question: string | null; history: VoiceEntry[] };
+export type Voice = { listening: boolean; busy: boolean; level: number; error: string | null; groq: boolean; groq_error: string | null; language: string; pending: string | null; question: string | null; history: VoiceEntry[];
+  hands_free: boolean; speaking: boolean; wake_required: boolean; window: number;
+  agent: { state: string; task: string; message: string; steps: { t: number; label: string; status: string }[] } | null;
+  memory: { facts: { id: number; text: string; t: number }[]; tasks: { t: number; request: string; outcome: string }[] } };
 export const VOICE_RESULT: Record<string, string> = {
   done: "fait", confirm: "dites « confirme »", disabled: "contrôle désactivé", unknown: "pas compris",
   empty: "rien entendu", expired: "confirmation expirée", error: "erreur",
-  question: "question", reply: "réponse", running: "en cours", cancelled: "annulé",
+  question: "question", reply: "réponse", running: "en cours", cancelled: "annulé", agent: "tâche lancée", answered: "réponse transmise",
 };
 
 let info: Promise<{ port: number; token: string }> | null = null;

@@ -1,13 +1,15 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { Gauge, Hand, Moon, PanelTopOpen, SlidersHorizontal, Sun } from "lucide-react";
+import { Bot, Gauge, Hand, Moon, PanelTopOpen, SlidersHorizontal, Sun } from "lucide-react";
 import { useStatus } from "./engine";
 import Control from "./pages/Control";
 import Calibration from "./pages/Calibration";
 import Gestures from "./pages/Gestures";
+import Agent from "./pages/Agent";
 
 const PAGES = [
   { id: "control", label: "Contrôle", icon: Gauge, C: Control },
+  { id: "agent", label: "Agent", icon: Bot, C: Agent },
   { id: "calib", label: "Calibration", icon: SlidersHorizontal, C: Calibration },
   { id: "gestures", label: "Gestes", icon: Hand, C: Gestures },
 ] as const;

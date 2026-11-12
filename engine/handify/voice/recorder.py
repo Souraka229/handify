@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import logging
 import queue
+from collections import deque
 import threading
 import time
 from typing import Callable
@@ -96,3 +97,95 @@ class Recorder:
                 self.on_audio(audio)
             except Exception:  # noqa: BLE001
                 log.exception("traitement de la prise")
+
+
+class ContinuousListener:
+    """Mains libres : micro ouvert en continu, chaque phrase est découpée par le VAD.
+
+    Seules les phrases (pas le silence ni le bruit) sont transmises. Rien sur le disque."""
+
+    def __init__(self, on_audio: Callable[[np.ndarray], None], silence_end: float = 0.7,
+                 min_speech: float = 0.35, max_len: float = 25.0, threshold: float = 0.55):
+        self.on_audio = on_audio
+        self.silence_end, self.min_speech, self.max_len, self.threshold = silence_end, min_speech, max_len, threshold
+        self.active = False
+        self.speaking = False
+        self.muted = False          # coupé pendant que HANDIFY parle (pour ne pas s'entendre)
+        self.level = 0.0
+        self.error: str | None = None
+        self._stop = threading.Event()
+        self._jobs: queue.Queue = queue.Queue(maxsize=4)
+
+    def start(self) -> None:
+        if self.active:
+            return
+        self.error = None
+        self._stop.clear()
+        self.active = True
+        threading.Thread(target=self._run, name="voice-live", daemon=True).start()
+        threading.Thread(target=self._worker, name="voice-live-work", daemon=True).start()
+
+    def stop(self) -> None:
+        self._stop.set()
+
+    def _worker(self) -> None:
+        while not self._stop.is_set() or not self._jobs.empty():
+            try:
+                audio = self._jobs.get(timeout=0.5)
+            except queue.Empty:
+                continue
+            try:
+                self.on_audio(audio)
+            except Exception:  # noqa: BLE001
+                log.exception("traitement d'une phrase")
+
+    def _run(self) -> None:
+        import sounddevice as sd
+        vad = SileroVAD()
+        q: queue.Queue = queue.Queue()
+        pre: deque = deque(maxlen=10)        # ~0,3 s avant la parole
+        cur: list[np.ndarray] = []
+        voiced = 0
+        last_voice = 0.0
+        try:
+            with sd.InputStream(samplerate=SR, channels=1, dtype="float32", blocksize=CHUNK,
+                                callback=lambda d, *_: q.put(d[:, 0].copy())):
+                while not self._stop.is_set():
+                    try:
+                        c = q.get(timeout=0.5)
+                    except queue.Empty:
+                        continue
+                    if len(c) != CHUNK:
+                        continue
+                    if self.muted:
+                        cur, voiced, self.speaking = [], 0, False
+                        vad.reset()
+                        continue
+                    now = time.time()
+                    self.level = float(min(np.sqrt(np.mean(c ** 2)) * 8, 1.0))
+                    is_voice = vad(c) >= self.threshold
+                    if not cur:
+                        pre.append(c)
+                        if is_voice:
+                            cur, voiced, last_voice, self.speaking = list(pre), 1, now, True
+                        continue
+                    cur.append(c)
+                    if is_voice:
+                        voiced += 1
+                        last_voice = now
+                    too_long = len(cur) * CHUNK / SR > self.max_len
+                    if now - last_voice > self.silence_end or too_long:
+                        if voiced * CHUNK / SR >= self.min_speech:
+                            try:
+                                self._jobs.put_nowait(np.concatenate(cur))
+                            except queue.Full:
+                                log.warning("phrases en attente : une phrase ignorée")
+                        cur, voiced, self.speaking = [], 0, False
+                        pre.clear()
+                        vad.reset()
+        except Exception as e:  # noqa: BLE001
+            log.exception("micro continu")
+            self.error = f"Micro indisponible : {e}"
+        finally:
+            self.active = self.speaking = False
+            self.level = 0.0

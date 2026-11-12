@@ -21,7 +21,11 @@ DEFAULTS = {
     "min_presence": 0.5,       # MediaPipe : la main suivie est-elle toujours là ?
     "min_tracking": 0.5,       # MediaPipe : suivi d'une image à l'autre
     "low_light_boost": True,
-    "voice_language": "fr",    # "fr", "en" ou "auto"   # éclaircit l'image dans une pièce sombre
+    "voice_language": "fr",
+    "browser": "Google Chrome",  # navigateur imposé à l'agent
+    "whatsapp": "web",         # "web" = WhatsApp Web dans le navigateur, "app" = application WhatsApp
+    "hands_free": False,       # micro ouvert en continu
+    "wake_required": True,     # en mains libres : dire « Handify » pour ouvrir une fenêtre de 60 s    # "fr", "en" ou "auto"   # éclaircit l'image dans une pièce sombre
     "preview": True,
     "calibration": asdict(Calibration()),
 }

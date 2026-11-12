@@ -13,15 +13,25 @@ from typing import Callable
 
 import numpy as np
 
+import re
+
+from handify.agent.agent import Agent
+from handify.agent.memory import Memory
 from handify.agent.planner import Plan, Planner
 from handify.voice.commands import Action, norm, parse_many
-from handify.voice.recorder import Recorder
+from handify.voice.recorder import ContinuousListener, Recorder
 from handify.voice.stt import STT, groq_key
 
 log = logging.getLogger("voice")
 CONFIRM_WINDOW = 20.0
 YES = {"confirme", "je confirme", "confirmer", "oui", "oui vas y", "vas y", "envoie", "confirm", "yes", "go"}
 NO = {"non", "annule", "laisse tomber", "no", "cancel"}
+# « Handify » tel que Whisper l'écrit souvent
+WAKE = re.compile(r"\b(h?[ae]nd[iy] ?f[iy]e?|hand if i|handy ?fy|andy ?fi|hand[iy]fy?)\b", re.I)
+WINDOW = 60.0  # s : après une phrase acceptée, plus besoin de dire « Handify »
+# phrases que Whisper invente sur du bruit ou de la musique
+HALLUCINATIONS = re.compile(r"sous-titr|amara\.org|merci d'avoir regard|abonnez-vous|thanks for watching|"
+                            r"^\W*(merci|thank you)\W*$|^\W*$", re.I)
 
 
 class VoiceService:
@@ -30,6 +40,12 @@ class VoiceService:
         self.stt = STT(language)
         self.planner = Planner()
         self.rec = Recorder(self._on_audio)
+        self.live = ContinuousListener(lambda a: self._on_audio(a, live=True))
+        self.memory = Memory()
+        self.prefs: dict = {}
+        self.agent: Agent | None = Agent(gate, self.memory, prefs_fn=lambda: self.prefs)
+        self.wake_required = True
+        self.window_until = 0.0
         self.busy = False
         self.history: deque = deque(maxlen=20)
         self.pending: tuple[str, Callable[[], None], float] | None = None
@@ -37,22 +53,40 @@ class VoiceService:
         self.running_plan = False
 
     def toggle(self) -> bool:
+        self.window_until = time.time() + WINDOW  # appui volontaire : pas besoin du nom
         return self.rec.toggle()
+
+    def set_hands_free(self, on: bool, wake_required: bool | None = None) -> bool:
+        if wake_required is not None:
+            self.wake_required = bool(wake_required)
+        if on:
+            self.live.start()
+        else:
+            self.live.stop()
+        return on
 
     def status(self) -> dict:
         p = self.pending if self.pending and time.time() - self.pending[2] < CONFIRM_WINDOW else None
         return {"listening": self.rec.listening, "busy": self.busy or self.running_plan, "level": round(self.rec.level, 2),
                 "error": self.rec.error, "groq": bool(groq_key()), "groq_error": self.stt.groq_error,
                 "language": self.stt.language, "pending": p[0] if p else None, "question": self.question,
-                "history": list(self.history)[-8:]}
+                "history": list(self.history)[-8:],
+                "hands_free": self.live.active, "speaking": self.live.speaking, "wake_required": self.wake_required,
+                "window": max(0, round(self.window_until - time.time())),
+                "agent": self.agent.status() if self.agent else None,
+                "memory": {"facts": self.memory.facts[-50:], "tasks": self.memory.tasks[-10:]}}
 
     # --- micro -------------------------------------------------------
-    def _on_audio(self, audio: np.ndarray) -> None:
+    def _on_audio(self, audio: np.ndarray, live: bool = False) -> None:
         self.busy = True
         try:
             tr = self.stt.transcribe(audio)
+            if HALLUCINATIONS.search(tr.text.strip()):
+                return
             entry = {"t": time.time(), "text": tr.text, "src": tr.source, "stt_s": round(tr.seconds, 2)}
-            entry.update(self.handle_text(tr.text))
+            if live and not self._addressed(tr.text):
+                return  # conversation autour de l'ordinateur : ignorée, rien n'est gardé
+            entry.update(self.handle_text(WAKE.sub(" ", tr.text).strip(" ,.")))
             self.history.append(entry)
             log.info("voix via %s en %.2f s -> %s", tr.source, tr.seconds, entry.get("result"))
         except Exception as e:  # noqa: BLE001
@@ -61,11 +95,31 @@ class VoiceService:
         finally:
             self.busy = False
 
+    def _addressed(self, text: str) -> bool:
+        """Mains libres : la phrase m'est-elle adressée ?"""
+        ag = self.agent
+        talking = ag is not None and ag.state in ("asking", "confirm")
+        if not self.wake_required or talking or self.pending or time.time() < self.window_until or WAKE.search(text):
+            self.window_until = time.time() + WINDOW
+            return True
+        return False
+
     # --- compréhension -----------------------------------------------
     def handle_text(self, text: str) -> dict:
         t = norm(text)
         if not t:
             return {"result": "empty"}
+        ag = self.agent
+        if ag is not None and ag.state == "asking":
+            ag.answer(text)
+            return {"result": "answered"}
+        if ag is not None and ag.state == "confirm":
+            if t in YES:
+                ag.confirm(True)
+                return {"result": "done", "action": "confirmé"}
+            if t in NO:
+                ag.confirm(False)
+                return {"result": "cancelled"}
         if self.pending:
             label, run, t0 = self.pending
             if t in YES:
@@ -81,9 +135,16 @@ class VoiceService:
                 return {"result": "cancelled", "action": label}
         actions, understood = parse_many(text)
         if any(a.kind == "stop" for a in actions):
+            if ag is not None:
+                ag.cancel()
             return self.execute(Action("stop", label="STOP"))
         if understood:
             return self.run_actions(actions)
+        if ag is not None and groq_key():
+            if not self.gate.enabled:
+                return {"result": "disabled"}
+            ag.start(text)
+            return {"result": "agent", "action": "Tâche lancée"}
         if self.planner and groq_key() and self.stt.groq_error is None:
             return self.ask_planner(text)
         if actions:  # pas de planificateur : on fait au moins ce qui a été compris

@@ -98,3 +98,51 @@ class InputGate:
         if self.enabled and text:
             self.io.type_text(text.replace("\n", " "))
             self._log("type", f"{len(text)} car.")  # longueur seulement : le texte n'est pas journalisé
+
+    def move_to_pixel(self, x: int, y: int) -> None:
+        """Agent : place le curseur au centre d'un élément lu par UI Automation (pixels physiques)."""
+        if self.enabled:
+            self.io.move_to(int(x), int(y))
+            self._log("move_to", "")
+
+    # --- gestes « humains » (agent) : visibles, interrompus net par STOP ---
+    def glide_to(self, x: int, y: int, duration: float | None = None) -> bool:
+        """Fait glisser le curseur jusqu'à (x, y) en ~0,2-0,6 s, trajectoire légèrement courbe."""
+        import math
+        import random
+        if not self.enabled:
+            return False
+        x0, y0 = self.io.position()
+        dist = math.hypot(x - x0, y - y0)
+        if dist < 3:
+            return True
+        duration = duration if duration is not None else min(0.18 + dist / 2500, 0.6)
+        steps = max(int(duration / 0.012), 6)
+        bend = random.uniform(-0.12, 0.12) * dist  # petite courbe, comme une main
+        nx, ny = -(y - y0) / dist, (x - x0) / dist
+        for i in range(1, steps + 1):
+            if not self.enabled:
+                return False
+            t = i / steps
+            e = t * t * (3 - 2 * t)  # accélère puis freine
+            arc = math.sin(math.pi * t) * bend
+            self.io.move_to(x0 + (x - x0) * e + nx * arc, y0 + (y - y0) * e + ny * arc)
+            time.sleep(duration / steps)
+        self.io.move_to(int(x), int(y))
+        return True
+
+    def type_human(self, text: str) -> bool:
+        """Frappe lettre par lettre (~15 car./s) ; les textes longs vont plus vite."""
+        import random
+        if not self.enabled or not text:
+            return False
+        if len(text) > 160:
+            self.type_text(text)
+            return True
+        for ch in text:
+            if not self.enabled:
+                return False
+            self.io.type_text(ch)
+            time.sleep(random.uniform(0.035, 0.085))
+        self._log("type", f"{len(text)} car.")
+        return True

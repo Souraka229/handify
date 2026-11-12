@@ -34,6 +34,9 @@ class Engine:
         self.perf = PerfManager()
         from handify.voice.service import VoiceService
         self.voice = VoiceService(self.gate, self.control, self.config.data.get("voice_language", "fr"))
+        self.voice.prefs = self.config.data
+        if self.config.data.get("hands_free"):
+            self.voice.set_hands_free(True, self.config.data.get("wake_required", True))
         self.camera: Camera | None = None
         self.tracker = None
         self.preview_clients = 0

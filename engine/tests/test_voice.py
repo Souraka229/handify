@@ -16,6 +16,7 @@ def svc(enabled=True):
         g.enable()
     v = VoiceService(g, HandControl(g))
     v.planner = None  # aucun appel réseau dans les tests
+    v.agent = None
     return io, v
 
 
@@ -122,3 +123,22 @@ def test_web_search_enter_is_not_held():
     p = sanitize({"steps": [{"do": "open", "app": "Chrome"}, {"do": "hotkey", "keys": ["ctrl", "l"]},
                             {"do": "type", "text": "youtube.com/results?search_query=musique"}, {"do": "hotkey", "keys": ["enter"]}]})
     assert p.hold_from is None
+
+
+def test_hands_free_ignores_room_conversation_until_named():
+    import time as _t
+
+    from handify.voice.service import HALLUCINATIONS, WAKE
+    _, v = svc()
+    v.window_until = 0
+    assert not v._addressed("tu as vu le match hier ?")
+    assert v._addressed("Handify, nouvel onglet")
+    assert v._addressed("descends")              # fenêtre de 60 s ouverte
+    v.window_until = _t.time() - 1
+    assert not v._addressed("copie ça")
+    v.wake_required = False
+    assert v._addressed("copie ça")
+    for heard in ("Hendify, clic", "Andy fi ouvre Chrome", "handy fy stop"):
+        assert WAKE.search(heard), heard
+    assert HALLUCINATIONS.search("Sous-titres réalisés par la communauté d'Amara.org")
+    assert not HALLUCINATIONS.search("clic")

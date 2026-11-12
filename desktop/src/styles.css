@@ -105,3 +105,10 @@ h1 { font-size: 20px; font-weight: 620; margin: 0 0 4px; }
 .voicelog .reply { font-style: normal; color: var(--accent); }
 .voicelog .steps { font-style: normal; font-size: 11px; opacity: .7; overflow-wrap: anywhere; }
 .banner.ask { border-color: var(--accent); }
+
+.steps-list { margin: 8px 0 12px; padding-left: 20px; font-size: 13px; line-height: 1.7; }
+.steps-list li.fail { color: var(--danger); } .steps-list li.confirm, .steps-list li.ask { color: var(--accent); }
+.memlist { list-style: none; margin: 0; padding: 0; font-size: 13px; }
+.memlist li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 7px 0; border-top: 1px solid var(--edge); }
+.btn.icon { padding: 4px 7px; }
+.input { background: var(--panel-2); border: 1px solid var(--edge); border-radius: 8px; padding: 7px 10px; color: inherit; font: inherit; min-width: 0; }
