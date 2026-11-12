@@ -55,6 +55,29 @@
 - Contrôle réel avec ta main (activation du contrôle, gestes, taux de faux clics) : à faire avec toi.
 - Deux mains, installateur, onboarding : milestones suivants.
 
+## 12/11/2026 : main plus solide + milestone 2 (voix) démarré
+
+### Décision
+- Voix : Groq (« continue avec Groq ») pour la transcription, Whisper base local en secours. Micro à la demande (Ctrl+Alt+Espace ou bouton « Parler »), pas d'écoute permanente.
+
+### Main : causes du manque de solidité trouvées et corrigées
+- Poses et pincement mesurés sur des points 2D de l'image, faussés quand la main tourne ou s'incline, et sur une image 640×480 dont x et y n'ont pas la même échelle. Maintenant : points 3D en mètres de MediaPipe, angles de flexion par doigt, hystérésis.
+- MediaPipe avertissait « NORM_RECT without IMAGE_DIMENSIONS » : image complétée en carré avant analyse (même coût mesuré).
+- La main était rejetée quand le score gauche/droite passait sous 60 % (main de profil), ce qui coupait un glisser en plein geste. Ce score n'est plus un filtre ; la présence est jugée par MediaPipe.
+- Une main perdue 1 image relâchait tout : tolérance de 250 ms.
+- Pièce sombre : image éclaircie automatiquement.
+- Veille involontaire en visant immobile : il faut maintenant paume + pouce écartés pendant 2 s.
+- Page Calibration : doigts vus par le moteur et jauge de pincement en direct.
+
+### Voix
+- Silero VAD, prise arrêtée après 0,8 s de silence, rien sur disque.
+- ~45 commandes FR/EN sans LLM (clic, onglets, fenêtres, volume, défilement, « écris … », « ouvre … », « stop »). « Ferme la fenêtre » demande « confirme ». La dictée n'ajoute jamais « Entrée ».
+- Tests : 23/23.
+
+### Bloqué
+- Groq répond 403 « Access denied. Please check your network settings » sur toutes les routes depuis la sortie réseau actuelle (Norvège : VPN probable). Ce matin la clé répondait 200. En attendant : Whisper base local (~1,9 s par commande, vocabulaire de commandes injecté).
+- `models/whisper-small` incomplet (pas de model.bin).
+
 ## Plan
 
 | Milestone | Contenu | Validation sur ta machine |

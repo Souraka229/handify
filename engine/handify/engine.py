@@ -32,6 +32,8 @@ class Engine:
         self.gate = InputGate(io)
         self.control = HandControl(self.gate, self.config.calibration())
         self.perf = PerfManager()
+        from handify.voice.service import VoiceService
+        self.voice = VoiceService(self.gate, self.control, self.config.data.get("voice_language", "fr"))
         self.camera: Camera | None = None
         self.tracker = None
         self.preview_clients = 0
@@ -84,6 +86,7 @@ class Engine:
 
     def apply_config(self) -> None:
         self.control.cal = self.config.calibration()
+        self.voice.stt.language = self.config.data.get("voice_language", "fr")
 
     def _pick_hand(self, hands):
         """Main dominante. L'image n'est pas en miroir : MediaPipe inverse alors gauche/droite.
@@ -171,5 +174,6 @@ class Engine:
             "control": {"enabled": self.gate.enabled, "state": self.control.state, "stops": self.gate.stops},
             "hand": self.hand, "last": {k: v for k, v in self.last_out.items() if k != "pose"},
             "metrics": self.perf.sample(), "config": self.config.data,
+            "voice": self.voice.status(),
             "light": {"brightness": round(self.brightness), "boost": self._lut is not None},
         }

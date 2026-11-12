@@ -14,13 +14,13 @@ IS_WINDOWS = sys.platform == "win32"
 INPUT_MOUSE, INPUT_KEYBOARD = 0, 1
 MOVE, LEFTDOWN, LEFTUP, RIGHTDOWN, RIGHTUP = 0x0001, 0x0002, 0x0004, 0x0008, 0x0010
 WHEEL, HWHEEL, ABSOLUTE, VIRTUALDESK = 0x0800, 0x1000, 0x8000, 0x4000
-KEYUP, EXTENDED = 0x0002, 0x0001
+KEYUP, EXTENDED, UNICODE = 0x0002, 0x0001, 0x0004
 SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN = 76, 77, 78, 79
 
 VK = {"ctrl": 0x11, "shift": 0x10, "alt": 0x12, "win": 0x5B, "tab": 0x09, "enter": 0x0D, "esc": 0x1B,
       "left": 0x25, "up": 0x26, "right": 0x27, "down": 0x28, "volume_up": 0xAF, "volume_down": 0xAE,
       "volume_mute": 0xAD, "play_pause": 0xB3, "next_track": 0xB0, "prev_track": 0xB1, "space": 0x20,
-      "pageup": 0x21, "pagedown": 0x22, "home": 0x24, "end": 0x23, "delete": 0x2E, "backspace": 0x08}
+      "pageup": 0x21, "f4": 0x73, "f5": 0x75, "d": 0x44, "pagedown": 0x22, "home": 0x24, "end": 0x23, "delete": 0x2E, "backspace": 0x08}
 _EXTENDED_KEYS = {0x25, 0x26, 0x27, 0x28, 0x21, 0x22, 0x24, 0x23, 0x2E, 0x5B, 0xAF, 0xAE, 0xAD, 0xB3, 0xB0, 0xB1}
 
 
@@ -110,3 +110,18 @@ class Win32Input:
     def hotkey(self, *keys: str) -> None:
         vks = [VK[k] if k in VK else ord(k.upper()) for k in keys]
         self._send(*[self._key(v, False) for v in vks], *[self._key(v, True) for v in reversed(vks)])
+
+    def type_text(self, text: str) -> None:
+        """Tape du texte Unicode (accents, emoji) sans dépendre de la disposition du clavier."""
+        ev = []
+        for ch in text:
+            if ch == "\n":
+                ev += [self._key(VK["enter"], False), self._key(VK["enter"], True)]
+                continue
+            data = ch.encode("utf-16-le")
+            for i in range(0, len(data), 2):  # caractères hors BMP : deux unités UTF-16
+                code = int.from_bytes(data[i:i + 2], "little")
+                for up in (False, True):
+                    ev.append(INPUT(type=INPUT_KEYBOARD, u=_U(ki=KEYBDINPUT(0, code, UNICODE | (KEYUP if up else 0), 0, 0))))
+        for i in range(0, len(ev), 64):
+            self._send(*ev[i:i + 64])

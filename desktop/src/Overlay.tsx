@@ -1,6 +1,6 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { invoke } from "@tauri-apps/api/core";
-import { Camera, CameraOff, Hand, MicOff, OctagonX, Power } from "lucide-react";
+import { Camera, CameraOff, Hand, Mic, MicOff, OctagonX, Power } from "lucide-react";
 import { api, emergencyStop, STATE_LABEL, useStatus } from "./engine";
 
 export default function Overlay() {
@@ -12,7 +12,7 @@ export default function Overlay() {
       <div className="row between">
         <span className="row" style={{ gap: 6 }}>
           {s?.running ? <Camera size={15} color="var(--ok)" /> : <CameraOff size={15} color="var(--muted)" />}
-          <MicOff size={15} color="var(--muted)" aria-label="Micro coupé (voix : milestone 2)" />
+          {s?.voice?.listening ? <Mic size={15} color="var(--danger)" aria-label="J'écoute" /> : <MicOff size={15} color="var(--muted)" aria-label="Micro fermé (Ctrl+Alt+Espace)" />}
           <span className={`dot ${!s ? "err" : on ? "ok" : ""}`} />
         </span>
         <span className="muted" style={{ fontSize: 11 }}>{s ? s.metrics.fps ?? 0 : "-"} FPS</span>
@@ -21,6 +21,7 @@ export default function Overlay() {
         <Hand size={18} color={s?.hand ? "var(--accent)" : "var(--muted)"} />
         <span className="state">{!s ? "Moteur…" : !s.running ? "Caméra arrêtée" : !s.hand ? "Aucune main" : STATE_LABEL[state] ?? state}</span>
         {s?.last.click && <span className="pill fade">clic {s.last.click === "double" ? "double" : ""}</span>}
+        {s?.voice?.busy && <span className="pill fade">voix…</span>}
       </div>
       <div className="row" style={{ gap: 6 }}>
         <button className="btn stop" style={{ flex: 1 }} onClick={() => emergencyStop()}><OctagonX size={13} style={{ verticalAlign: -2 }} /> STOP</button>

@@ -67,6 +67,15 @@ def build_app(engine: Engine) -> FastAPI:
         engine.apply_config()
         return data
 
+    @app.post("/voice/toggle", dependencies=[Depends(auth)])
+    def voice_toggle():
+        return {"listening": engine.voice.toggle()}
+
+    @app.post("/voice/text", dependencies=[Depends(auth)])
+    def voice_text(body: dict):
+        """Même traitement qu'une phrase dite (tests, saisie clavier de secours)."""
+        return engine.voice.handle_text(str(body.get("text", ""))[:500])
+
     @app.get("/cameras", dependencies=[Depends(auth)])
     def cameras():
         from handify.vision.camera import Camera

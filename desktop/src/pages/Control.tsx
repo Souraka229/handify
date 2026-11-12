@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { Camera, OctagonX, Play, Power, Square } from "lucide-react";
-import { api, emergencyStop, previewUrl, STATE_LABEL, Status } from "../engine";
+import { Camera, Loader2, Mic, OctagonX, Play, Power, Square } from "lucide-react";
+import { api, emergencyStop, previewUrl, STATE_LABEL, Status, VOICE_RESULT } from "../engine";
 
 export function Stat({ label, value, unit }: { label: string; value: string | number; unit?: string }) {
   return <div className="card stat"><div className="muted">{label}</div><div className="v">{value}{unit && <small>{unit}</small>}</div></div>;
@@ -40,6 +40,21 @@ export default function Control({ s }: { s: Status }) {
               <div style={{ marginTop: 10 }}><div className="muted" style={{ fontSize: 12 }}>Paume immobile : veille / réveil</div>
                 <div style={{ height: 4, background: "var(--panel-2)", borderRadius: 4 }}><div style={{ width: `${s.last.palm_progress * 100}%`, height: 4, background: "var(--accent)", borderRadius: 4 }} /></div></div>)}
           </div>
+          {s.voice && (
+            <div className="card">
+              <div className="row between">
+                <h3 style={{ margin: 0 }}>Voix</h3>
+                <button className={s.voice.listening ? "btn stop" : "btn primary"} onClick={() => run("/voice/toggle")}>
+                  {s.voice.busy ? <Loader2 size={13} className="spin" /> : <Mic size={13} />} {s.voice.listening ? "J'écoute…" : s.voice.busy ? "Je transcris…" : "Parler"}</button>
+              </div>
+              {s.voice.listening && <div className="pinchbar" style={{ marginTop: 10 }}><i style={{ width: `${s.voice.level * 100}%` }} /></div>}
+              <p className="muted" style={{ fontSize: 12, margin: "8px 0" }}>Ctrl+Alt+Espace partout. Ex. : « clic », « nouvel onglet », « descends », « écris bonjour », « ouvre bloc-notes », « stop ».</p>
+              {s.voice.pending && <div className="banner">« {s.voice.pending} » : dites « confirme » dans les 6 s.</div>}
+              {s.voice.groq_error && <div className="banner">{s.voice.groq_error} Transcription locale en attendant.</div>}
+              {s.voice.error && <div className="banner">{s.voice.error}</div>}
+              <ul className="voicelog">{[...s.voice.history].reverse().slice(0, 4).map((h) => (
+                <li key={h.t}><span>« {h.text || "…"} »</span><span className={"muted" + (h.result === "done" ? " ok" : "")}>{h.action ? h.action + " · " : ""}{VOICE_RESULT[h.result] ?? h.result}{h.src ? ` · ${h.src} ${h.stt_s}s` : ""}</span></li>))}</ul>
+            </div>)}
           <div className="grid" style={{ gridTemplateColumns: "1fr 1fr" }}>
             <Stat label="Images/s" value={m.fps ?? 0} />
             <Stat label="Latence" value={m.latency_ms ?? 0} unit="ms" />

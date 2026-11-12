@@ -21,6 +21,7 @@ class FakeIO:
     def click(self, b="left", n=1): self.log.append(("click", b, n))
     def scroll(self, v=0, h=0): self.log.append(("scroll", v, h))
     def hotkey(self, *k): self.log.append(("hotkey",) + k)
+    def type_text(self, t): self.log.append(("type", t))
 
 
 def hand(ext, dx=0.0, pinch=False):

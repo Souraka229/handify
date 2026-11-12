@@ -10,9 +10,17 @@ export type Status = {
   control: { enabled: boolean; state: string; stops: number };
   hand: { side: string; score: number; pose: string; fingers?: boolean[]; thumb?: boolean; pinch?: number; curls?: number[]; world?: boolean } | null;
   light?: { brightness: number; boost: boolean };
+  voice?: Voice;
   last: { click?: string; drag?: string; scroll?: number[]; toggled?: string; palm_progress?: number; move?: boolean };
   metrics: { fps?: number; latency_ms?: number; cpu?: number; ram_mb?: number; mode?: string; battery?: { percent: number; plugged: boolean } | null };
   config: { camera_index: number; width: number; height: number; max_hands: number; min_hand_score: number; min_presence: number; calibration: Calibration };
+};
+
+export type VoiceEntry = { t: number; text: string; src?: string; stt_s?: number; result: string; action?: string; detail?: string };
+export type Voice = { listening: boolean; busy: boolean; level: number; error: string | null; groq: boolean; groq_error: string | null; language: string; pending: string | null; history: VoiceEntry[] };
+export const VOICE_RESULT: Record<string, string> = {
+  done: "fait", confirm: "dites « confirme »", disabled: "contrôle désactivé", unknown: "pas compris",
+  empty: "rien entendu", expired: "confirmation expirée", error: "erreur",
 };
 
 let info: Promise<{ port: number; token: string }> | null = null;

@@ -51,7 +51,7 @@ def main() -> int:
     from handify.windows.hotkey import EmergencyHotkey
 
     engine = Engine()
-    hk = EmergencyHotkey(lambda: (engine.gate.stop("hotkey"), engine.control.lost()))
+    hk = EmergencyHotkey(lambda: (engine.gate.stop("hotkey"), engine.control.lost()), on_talk=engine.voice.toggle)
     hk.start()
     _watch_parent(engine)
     write_session(a.port)

@@ -92,3 +92,9 @@ class InputGate:
         if self.enabled:
             self.io.hotkey(*keys)
             self._log("hotkey", "+".join(keys))
+
+    def type_text(self, text: str) -> None:
+        """Dictée : jamais d'appui « Entrée » ajouté ici, l'envoi reste une décision explicite."""
+        if self.enabled and text:
+            self.io.type_text(text.replace("\n", " "))
+            self._log("type", f"{len(text)} car.")  # longueur seulement : le texte n'est pas journalisé
