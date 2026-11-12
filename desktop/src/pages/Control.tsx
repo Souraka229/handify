@@ -17,6 +17,8 @@ export default function Control({ s }: { s: Status }) {
       <h1>Contrôle</h1>
       <p className="sub">Pilotez Windows avec la main. Rien ne bouge tant que le contrôle n'est pas activé.</p>
       {(err || s.error) && <div className="banner">{err || s.error}</div>}
+      {!on && <div className="banner warn"><span>Contrôle désactivé : HANDIFY entend mais n'agit pas (voix et main).</span>
+        <button className="btn primary" onClick={() => run("/control/enable")}><Power size={13} /> Activer le contrôle</button></div>}
       <div className="grid g2">
         <div className="card">
           <div className="video">{src ? <img src={src} alt="Aperçu caméra" /> : <span className="row"><Camera size={18} /> Caméra arrêtée</span>}</div>
@@ -24,7 +26,7 @@ export default function Control({ s }: { s: Status }) {
             {s.running
               ? <button className="btn" onClick={() => run("/camera/stop")}><Square size={13} /> Arrêter la caméra</button>
               : <button className="btn primary" onClick={() => run("/camera/start")}><Play size={13} /> Démarrer la caméra</button>}
-            <button className={on ? "btn" : "btn primary"} disabled={!s.running} onClick={() => run(on ? "/control/stop" : "/control/enable")}>
+            <button className={on ? "btn" : "btn primary"} onClick={() => run(on ? "/control/stop" : "/control/enable")}>
               <Power size={13} /> {on ? "Désactiver le contrôle" : "Activer le contrôle"}</button>
             <button className="btn stop" onClick={() => emergencyStop()}><OctagonX size={13} /> STOP</button>
             <span className="muted" style={{ fontSize: 12 }}>ou Ctrl+Alt+Échap, partout</span>

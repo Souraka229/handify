@@ -24,6 +24,7 @@ DEFAULTS = {
     "voice_language": "fr",
     "browser": "Google Chrome",  # navigateur imposé à l'agent
     "whatsapp": "web",         # "web" = WhatsApp Web dans le navigateur, "app" = application WhatsApp
+    "control_on": False,       # dernier état voulu du contrôle (restauré au redémarrage du moteur, pas après STOP)
     "hands_free": False,       # micro ouvert en continu
     "wake_required": True,     # en mains libres : dire « Handify » pour ouvrir une fenêtre de 60 s    # "fr", "en" ou "auto"   # éclaircit l'image dans une pièce sombre
     "preview": True,

@@ -112,3 +112,5 @@ h1 { font-size: 20px; font-weight: 620; margin: 0 0 4px; }
 .memlist li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 7px 0; border-top: 1px solid var(--edge); }
 .btn.icon { padding: 4px 7px; }
 .input { background: var(--panel-2); border: 1px solid var(--edge); border-radius: 8px; padding: 7px 10px; color: inherit; font: inherit; min-width: 0; }
+
+.banner.warn { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }

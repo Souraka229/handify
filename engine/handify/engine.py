@@ -35,6 +35,9 @@ class Engine:
         from handify.voice.service import VoiceService
         self.voice = VoiceService(self.gate, self.control, self.config.data.get("voice_language", "fr"))
         self.voice.prefs = self.config.data
+        if self.config.data.get("control_on"):
+            self.gate.enable()  # redémarrage du moteur : on reprend l'état voulu (un STOP l'a remis à False)
+        self.gate.on_change = lambda on: self.config.update({"control_on": on})
         if self.config.data.get("hands_free"):
             self.voice.set_hands_free(True, self.config.data.get("wake_required", True))
         self.camera: Camera | None = None
@@ -73,7 +76,8 @@ class Engine:
 
     def stop(self) -> None:
         self._run = False
-        self.gate.stop("camera_stop")
+        for b in list(self.gate.down):  # caméra coupée : on relâche la souris, la voix reste active
+            self.gate.release(b)
         if self._thread:
             self._thread.join(timeout=3)
         if self.camera:

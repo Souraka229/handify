@@ -20,6 +20,8 @@ export default function Agent({ s }: { s: Status }) {
       <h1>Agent</h1>
       <p className="sub">Dites ce que vous voulez faire. HANDIFY regarde l'écran, agit étape par étape et vous demande de confirmer avant d'envoyer, payer, supprimer ou fermer.</p>
       {err && <div className="banner">{err}</div>}
+      {!s.control.enabled && <div className="banner warn"><span>Contrôle désactivé : j'entends, mais je n'agis pas.</span>
+        <button className="btn primary" onClick={() => call("/control/enable")}>Activer le contrôle</button></div>}
       <div className="grid g2">
         <div className="grid" style={{ alignContent: "start" }}>
           <div className="card">

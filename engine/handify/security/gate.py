@@ -23,12 +23,15 @@ class InputGate:
         self._lock = threading.Lock()
         self.journal: deque = deque(maxlen=200)
         self.stops = 0
+        self.on_change = None        # appelé avec True/False quand le contrôle s'ouvre ou se ferme
 
     # --- état -------------------------------------------------------
     def enable(self) -> None:
         with self._lock:
             self.enabled = True
         self._log("enable")
+        if self.on_change:
+            self.on_change(True)
 
     def stop(self, reason: str = "manual") -> None:
         """Arrêt d'urgence : idempotent, sûr depuis n'importe quel thread."""
@@ -42,6 +45,11 @@ class InputGate:
             self.down.clear()
             self.stops += 1
         self._log("stop", reason)
+        if self.on_change and reason not in ("camera_stop", "parent_gone"):
+            try:
+                self.on_change(False)
+            except Exception:  # noqa: BLE001 - un STOP ne doit jamais échouer
+                log.exception("on_change")
 
     def _log(self, kind: str, detail: str = "") -> None:
         self.journal.append((time.time(), kind, detail))
