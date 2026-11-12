@@ -23,7 +23,8 @@ SYSTEM = """Tu es HANDIFY, un agent qui accomplit des tâches sur le PC Windows 
 comme le ferait une personne au clavier et à la souris. L'utilisateur te parle à voix haute.
 Méthode : observe l'écran (liste d'éléments numérotés), fais UNE action à la fois avec un outil, regarde le
 résultat, continue jusqu'à ce que la tâche soit finie, puis appelle finish avec un résumé court.
-- Ouvre les applications avec open_app. Navigateur : press_keys ctrl+l puis type_text de l'adresse puis enter.
+- Windows est en français : noms d'applications français (Bloc-notes, Paramètres, Explorateur de fichiers,
+  Calculatrice). Ouvre les applications avec open_app. Navigateur : press_keys ctrl+l puis type_text de l'adresse puis enter.
 - Pour cliquer, utilise le numéro [n] de l'élément vu dans la DERNIÈRE observation.
 - Si une info indispensable manque (destinataire, texte exact...), utilise ask_user. Ne devine jamais un destinataire.
 - Quand l'utilisateur t'apprend quelque chose de durable (un contact, une préférence), utilise remember.
@@ -100,7 +101,7 @@ class Agent:
                 self._msgs.append(msg)
                 calls = msg.get("tool_calls") or []
                 if not calls:  # le modèle parle sans outil : on le prend comme fin
-                    self._finish(msg.get("content") or "Terminé.")
+                    self._finish(_plain(msg.get("content") or "Terminé."))
                     return
                 for c in calls:
                     name = c["function"]["name"]
@@ -275,6 +276,20 @@ class Agent:
         if m.get("tool_calls"):
             out["tool_calls"] = [{"id": c["id"], "type": "function", "function": c["function"]} for c in m["tool_calls"]]
         return out
+
+
+def _plain(text: str) -> str:
+    """Le modèle répond parfois {"summary": "..."} en texte : on garde la phrase."""
+    t = text.strip()
+    if t.startswith("{"):
+        try:
+            d = json.loads(t)
+            for k in ("summary", "message", "reply", "content"):
+                if isinstance(d.get(k), str):
+                    return d[k]
+        except (json.JSONDecodeError, AttributeError):
+            pass
+    return t[:400]
 
 
 def prefs_prompt(p: dict) -> str:

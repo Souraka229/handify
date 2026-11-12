@@ -92,7 +92,8 @@ def parse(text: str) -> Action | None:
         raw = _DICTATE_RAW.sub("", text.strip(), count=1).strip()
         return Action("type", (raw,), f"Écrire « {raw} »")
     m = _OPEN.match(t)
-    if m:
+    # « ouvre X » seulement pour un nom court ; « ouvre le bloc-notes et écris… » va à l'agent
+    if m and len(m.group(2).split()) <= 4 and ":" not in text and not re.search(r"\b(et|puis|ensuite|and|then|pour|to)\b", m.group(2)):
         app = _OPEN_RAW.sub("", re.sub(r"^(handify)\W+", "", text.strip(), flags=re.I), count=1).strip(" .!?")
         return Action("open", (app,), f"Ouvrir {app}")
     return None

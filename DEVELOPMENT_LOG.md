@@ -92,6 +92,25 @@
 - Interface : réponse de l'agent, étapes prévues, question en attente.
 - Tests : 27/27.
 
+## 12/11/2026 : agent autonome, mémoire, mains libres (milestone 3)
+
+### Demandé
+- « Qu'il soit autonome, fasse des tâches comme Claude, reconnaisse quand je parle, continue seul, ait une mémoire. »
+- « Ouvrir les choses comme un vrai. » WhatsApp au choix web dans Chrome ou application ; Chrome imposé ; plus besoin d'activer le micro à chaque fois.
+
+### Fait
+- Agent : boucle observer -> agir -> vérifier (Groq openai/gpt-oss-120b, outils). L'écran est lu en texte par UI Automation (fenêtre active, ~0,4 s, aucune capture d'image).
+- Risque calculé par le moteur : Entrée après saisie dans une messagerie (hors champ de recherche), clic sur Envoyer/Payer/Supprimer/Publier, Alt+F4, Ctrl+W, Suppr -> « confirme ».
+- Mémoire durable %APPDATA%\Handify\memory.json : faits + 30 dernières tâches, page Agent pour voir/ajouter/oublier.
+- Mains libres : micro ouvert, phrases découpées par Silero VAD ; « Handify » ouvre une fenêtre de 60 s (désactivable) ; hallucinations Whisper sur bruit filtrées.
+- Gestes humains : curseur qui glisse (courbe, accélération), frappe lettre par lettre, ouverture d'application vérifiée (nouvelle fenêtre au premier plan), STOP interrompt tout.
+- Essai réel : « Ouvre le Bloc-notes et écris : Bonjour, je suis HANDIFY. » -> réussi (l'agent a corrigé seul un premier essai avec « Notepad »).
+- Bug trouvé en vrai et corrigé : « ouvre X et écris… » était pris en entier pour un nom d'application.
+- Tests : 35/35.
+
+### Confidentialité
+- En mode agent, le texte de la fenêtre active (noms des boutons, champs, messages visibles) part chez Groq.
+
 ## Plan
 
 | Milestone | Contenu | Validation sur ta machine |

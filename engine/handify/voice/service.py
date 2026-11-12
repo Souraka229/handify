@@ -227,7 +227,10 @@ class VoiceService:
         elif a.kind == "wake":
             self.control.state = "TRACK"
         elif a.kind == "open":
-            self._run_steps([{"do": "open", "app": a.args[0]}])
+            if self.agent is not None:  # ouverture « humaine » vérifiée
+                threading.Thread(target=self.agent._open_app, args=(a.args[0],), daemon=True).start()
+            else:
+                self._run_steps([{"do": "open", "app": a.args[0]}])
         return {"result": "done", "action": a.label}
 
 

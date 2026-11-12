@@ -142,3 +142,15 @@ def test_hands_free_ignores_room_conversation_until_named():
         assert WAKE.search(heard), heard
     assert HALLUCINATIONS.search("Sous-titres réalisés par la communauté d'Amara.org")
     assert not HALLUCINATIONS.search("clic")
+
+
+def test_compound_request_is_not_an_app_name():
+    from handify.voice.commands import parse_many
+    acts, ok = parse_many("Ouvre le Bloc-notes et écris : Bonjour, je suis HANDIFY.")
+    assert not ok  # va à l'agent
+    assert parse("Ouvre Google Chrome").args == ("Google Chrome",)
+
+
+def test_open_names_with_et_inside_words():
+    assert parse("Ouvre Internet Explorer").kind == "open"
+    assert parse("Ouvre Photos").args == ("Photos",)
