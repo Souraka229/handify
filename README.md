@@ -6,6 +6,7 @@
 
 *Control Windows with your hand, your voice and an AI agent that does the work for you.*
 
+[![Tests](https://github.com/Souraka229/handify/actions/workflows/tests.yml/badge.svg)](https://github.com/Souraka229/handify/actions/workflows/tests.yml)
 ![Windows 10/11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4)
 ![Python 3.11](https://img.shields.io/badge/Python-3.11-3776AB)
 ![Tauri 2](https://img.shields.io/badge/Tauri-2-24C8DB)
