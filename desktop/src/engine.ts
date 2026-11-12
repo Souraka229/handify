@@ -8,10 +8,11 @@ export type Calibration = {
 export type Status = {
   running: boolean; error: string | null;
   control: { enabled: boolean; state: string; stops: number };
-  hand: { side: string; score: number; pose: string } | null;
+  hand: { side: string; score: number; pose: string; fingers?: boolean[]; thumb?: boolean; pinch?: number; curls?: number[]; world?: boolean } | null;
+  light?: { brightness: number; boost: boolean };
   last: { click?: string; drag?: string; scroll?: number[]; toggled?: string; palm_progress?: number; move?: boolean };
   metrics: { fps?: number; latency_ms?: number; cpu?: number; ram_mb?: number; mode?: string; battery?: { percent: number; plugged: boolean } | null };
-  config: { camera_index: number; width: number; height: number; max_hands: number; min_hand_score: number; calibration: Calibration };
+  config: { camera_index: number; width: number; height: number; max_hands: number; min_hand_score: number; min_presence: number; calibration: Calibration };
 };
 
 let info: Promise<{ port: number; token: string }> | null = null;

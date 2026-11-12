@@ -5,7 +5,7 @@ type Def = { k: keyof Cal; label: string; help: string; min: number; max: number
 const DEFS: Def[] = [
   { k: "sensitivity", label: "Vitesse du curseur", help: "Plus haut : un plus petit geste traverse l'écran.", min: 0.4, max: 3, step: 0.1, fmt: (v) => `${v.toFixed(1)}x` },
   { k: "smoothing", label: "Lissage", help: "Plus haut : curseur plus stable mais un peu moins vif.", min: 0, max: 1, step: 0.05, fmt: (v) => `${Math.round(v * 100)} %` },
-  { k: "pinch_on", label: "Seuil de clic", help: "Écart pouce-index pour cliquer. Plus haut : clic plus facile, mais plus de clics involontaires.", min: 0.15, max: 0.45, step: 0.01, fmt: (v) => v.toFixed(2) },
+  { k: "pinch_on", label: "Seuil de clic", help: "Écart pouce-index pour cliquer. Plus haut : clic plus facile, mais plus de clics involontaires.", min: 0.15, max: 0.6, step: 0.01, fmt: (v) => v.toFixed(2) },
   { k: "hold_to_drag", label: "Maintien pour glisser", help: "Durée de pincement avant de saisir un élément.", min: 0.2, max: 1, step: 0.05, fmt: (v) => `${v.toFixed(2)} s` },
   { k: "pose_frames", label: "Confirmation d'un geste", help: "Images identiques nécessaires avant de changer de mode. Plus haut : moins d'erreurs, un peu plus lent.", min: 1, max: 8, step: 1, fmt: (v) => `${v} img` },
   { k: "wake_hold", label: "Paume pour veille / réveil", help: "Durée de paume immobile pour mettre en veille ou réveiller.", min: 0.8, max: 4, step: 0.1, fmt: (v) => `${v.toFixed(1)} s` },
@@ -14,15 +14,19 @@ const DEFS: Def[] = [
 
 export default function Calibration({ s }: { s: Status }) {
   const [cal, setCal] = useState<Cal>(s.config.calibration);
-  const [score, setScore] = useState(s.config.min_hand_score);
+  const [score, setScore] = useState(s.config.min_presence ?? 0.5);
   const [err, setErr] = useState("");
   const timer = useRef(0);
-  useEffect(() => { setCal(s.config.calibration); setScore(s.config.min_hand_score); }, []); // eslint-disable-line
+  useEffect(() => { setCal(s.config.calibration); setScore(s.config.min_presence ?? 0.5); }, []); // eslint-disable-line
   const save = (patch: object) => {
     clearTimeout(timer.current);
     timer.current = window.setTimeout(() => api("/config", "POST", patch).then(() => setErr("")).catch((e) => setErr(e.message)), 150);
   };
-  const set = (k: keyof Cal, v: number | string) => { const n = { ...cal, [k]: v } as Cal; setCal(n); save({ calibration: { [k]: v } }); };
+  const set = (k: keyof Cal, v: number | string) => {
+    // le relâchement suit le seuil de clic (hystérésis de 0,15) : pas de clic qui « colle »
+    const patch: Partial<Cal> = k === "pinch_on" ? { pinch_on: v as number, pinch_off: +((v as number) + 0.15).toFixed(2) } : { [k]: v };
+    setCal({ ...cal, ...patch } as Cal); save({ calibration: patch });
+  };
   const pinchOk = cal.pinch_off > cal.pinch_on;
   return (
     <div className="fade">
@@ -50,8 +54,22 @@ export default function Calibration({ s }: { s: Status }) {
           <div className="card">
             <h3>Seuil d'activation</h3>
             <label className="slider"><span>Confiance minimale de détection</span><span className="val">{Math.round(score * 100)} %</span>
-              <input type="range" min={0.3} max={0.95} step={0.05} value={score} onChange={(e) => { setScore(+e.target.value); save({ min_hand_score: +e.target.value }); }} />
-              <span className="help">En dessous, la main est ignorée (évite les fausses détections dans un décor chargé).</span></label>
+              <input type="range" min={0.3} max={0.9} step={0.05} value={score} onChange={(e) => { setScore(+e.target.value); save({ min_presence: +e.target.value }); }} />
+              <span className="help">Plus bas : la main est gardée même floue ou de profil. Plus haut : moins de fausses mains dans un décor chargé. Redémarrez la caméra pour appliquer.</span></label>
+          </div>
+          <div className="card">
+            <h3>Ce que voit le moteur</h3>
+            {s.hand?.fingers ? (<>
+              <div className="fingers">{["Pouce", "Index", "Majeur", "Annul.", "Auric."].map((n, i) => {
+                const on = i === 0 ? s.hand!.thumb : s.hand!.fingers![i - 1];
+                return <span key={n} className={"finger" + (on ? " on" : "")}>{n}</span>;
+              })}</div>
+              <label className="slider"><span>Écart pouce-index</span><span className="val">{s.hand.pinch?.toFixed(2)}</span>
+                <div className="pinchbar"><i style={{ width: `${Math.min((s.hand.pinch ?? 0) / 1.2, 1) * 100}%` }} />
+                  <b style={{ left: `${cal.pinch_on / 1.2 * 100}%` }} /><b className="off" style={{ left: `${cal.pinch_off / 1.2 * 100}%` }} /></div>
+                <span className="help">Pincez : la barre doit passer sous le premier trait. Si elle n'y arrive pas, montez le seuil de clic ; si elle y passe sans pincer, baissez-le.</span></label>
+              <p className="muted" style={{ fontSize: 12, margin: 0 }}>Pose : {s.hand.pose} · {s.hand.world ? "mesure 3D" : "mesure 2D"}{s.light?.boost ? " · image éclaircie (pièce sombre)" : ""}</p>
+            </>) : <p className="muted">Montrez votre main à la caméra.</p>}
           </div>
           <div className="card">
             <h3>Position de la caméra</h3>

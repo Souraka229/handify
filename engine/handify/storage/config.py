@@ -16,7 +16,11 @@ DEFAULTS = {
     "width": 640,
     "height": 480,
     "max_hands": 1,
-    "min_hand_score": 0.6,     # seuil d'activation : en dessous, la main est ignorée
+    "min_hand_score": 0.6,     # conservé pour compatibilité, plus utilisé (voir Engine._pick_hand)
+    "min_detection": 0.6,      # MediaPipe : trouver une nouvelle main
+    "min_presence": 0.5,       # MediaPipe : la main suivie est-elle toujours là ?
+    "min_tracking": 0.5,       # MediaPipe : suivi d'une image à l'autre
+    "low_light_boost": True,   # éclaircit l'image dans une pièce sombre
     "preview": True,
     "calibration": asdict(Calibration()),
 }

@@ -5,6 +5,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from handify.control.hand_control import Calibration, HandControl, pose_of  # noqa: E402
+from handify.vision.shape import ShapeTracker  # noqa: E402
 from handify.security.gate import InputGate  # noqa: E402
 
 
@@ -30,7 +31,7 @@ def hand(ext, dx=0.0, pinch=False):
         b = 5 + 4 * f
         lm[b] = (x, 0.65, 0)
         lm[b + 1:b + 4] = [(x, 0.55, 0), (x, 0.45, 0), (x, 0.35, 0)] if e else [(x, 0.58, 0), (x, 0.66, 0), (x, 0.72, 0)]
-    lm[1:5] = [(0.43, 0.82, 0), (0.38, 0.74, 0), (0.34, 0.68, 0), (0.30, 0.62, 0)]
+    lm[1:5] = [(0.43, 0.82, 0), (0.38, 0.74, 0), (0.33, 0.67, 0), (0.26, 0.60, 0)]
     if not any(ext):
         lm[3], lm[4] = (0.42, 0.70, 0), (0.40, 0.66, 0)
     if pinch:
@@ -58,10 +59,12 @@ OPEN = [1, 1, 1, 1]
 
 def test_poses():
     c = Calibration()
-    assert pose_of(hand(OPEN), 1.0, c) == "palm"
-    assert pose_of(hand([1, 1, 0, 0]), 1.0, c) == "two"
-    assert pose_of(hand([1, 1, 1, 0]), 1.0, c) == "three"
-    assert pose_of(hand([0, 0, 0, 0]), 1.0, c) == "fist"
+    P = lambda lm: pose_of(ShapeTracker().update(lm), c)  # noqa: E731
+    assert P(hand(OPEN)) == "palm"
+    assert P(hand([1, 1, 0, 0])) == "two"
+    assert P(hand([1, 1, 1, 0])) == "three"
+    assert P(hand([0, 0, 0, 0])) == "fist"
+    assert P(hand(OPEN, pinch=True)) == "pinch"
 
 
 def test_fist_with_thumb_on_index_is_not_a_click():
@@ -132,7 +135,7 @@ def test_fist_clutch_stops_cursor():
 
 def test_still_palm_toggles_sleep_and_blocks_everything():
     io, g, hc = make()
-    outs, t = feed(hc, [hand(OPEN)] * 55)  # ~1,8 s immobile
+    outs, t = feed(hc, [hand(OPEN)] * 70)  # ~2,3 s immobile
     assert hc.state == "ASLEEP"
     n = len(io.log)
     feed(hc, [hand(OPEN, pinch=True)] * 5 + [hand(OPEN)] * 3, t0=t)

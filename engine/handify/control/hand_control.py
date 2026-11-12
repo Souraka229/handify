@@ -11,17 +11,18 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from handify.control.filters import OneEuro
+from handify.vision.shape import Shape, ShapeTracker
 
 
 @dataclass
 class Calibration:
     sensitivity: float = 1.0      # multiplicateur de vitesse du curseur
     smoothing: float = 0.3        # 0 = réactif, 1 = très lissé
-    pinch_on: float = 0.28        # seuil de clic (distance pouce-index / taille de main)
-    pinch_off: float = 0.40       # hystérésis de relâchement
+    pinch_on: float = 0.30        # seuil de clic (écart pouce-index en 3D / taille de paume)
+    pinch_off: float = 0.45       # hystérésis de relâchement
     hold_to_drag: float = 0.35    # s
     pose_frames: int = 3          # images consécutives pour valider une pose
-    wake_hold: float = 1.5        # s de paume immobile pour veille / réveil
+    wake_hold: float = 2.0        # s de paume immobile, doigts et pouce écartés, pour veille / réveil
     scroll_speed: float = 1.0
     dominant: str = "right"       # main qui pilote quand deux mains sont visibles
 
@@ -30,16 +31,11 @@ def _d(a, b) -> float:
     return float(np.linalg.norm(a[:2] - b[:2]))
 
 
-def finger_up(lm: np.ndarray) -> list[bool]:
-    """[index, majeur, annulaire, auriculaire] étendus (invariant à la rotation)."""
-    w = lm[0]
-    return [_d(lm[t], w) > _d(lm[p], w) * 1.15 for t, p in ((8, 6), (12, 10), (16, 14), (20, 18))]
-
-
-def pose_of(lm: np.ndarray, pinch: float, cal: Calibration) -> str:
-    ix, mi, ri, pi = finger_up(lm)
-    # dans un poing le pouce touche souvent l'index : un pincement exige un autre doigt tendu
-    if pinch < cal.pinch_on and (mi or ri or pi):
+def pose_of(sh: Shape, cal: Calibration) -> str:
+    ix, mi, ri, pi = sh.up
+    # dans un poing le pouce touche souvent l'index replié : un pincement exige un autre doigt tendu
+    # ou un index qui reste loin de la paume (pincement naturel, autres doigts repliés)
+    if sh.pinch < cal.pinch_on and (mi or ri or pi or sh.index_reach > 0.85):
         return "pinch"
     if not (ix or mi or ri or pi):
         return "fist"
@@ -62,6 +58,8 @@ class HandControl:
 
     def __post_init__(self):
         self.f = OneEuro()
+        self.shape = ShapeTracker()
+        self.last_shape: Shape | None = None
         self.prev: np.ndarray | None = None
         self.prev_t = 0.0
         self.pose_hist: list[str] = []
@@ -84,25 +82,28 @@ class HandControl:
         self.pose_hist.clear()
         self.palm_t = None
         self.f.reset()
+        self.shape.reset()
 
     def _stable_pose(self, pose: str) -> str | None:
         self.pose_hist = (self.pose_hist + [pose])[-self.cal.pose_frames:]
         return pose if len(self.pose_hist) == self.cal.pose_frames and len(set(self.pose_hist)) == 1 else None
 
-    def update(self, lm: np.ndarray, now: float | None = None) -> dict:
+    def update(self, lm: np.ndarray, now: float | None = None, world: np.ndarray | None = None,
+               aspect: float = 1.0) -> dict:
         now = time.time() if now is None else now
         cal = self.cal
         self.f.min_cutoff = float(np.interp(cal.smoothing, [0, 1], [4.0, 0.8]))
-        size = max(_d(lm[0], lm[9]), 1e-6)
-        pinch = _d(lm[4], lm[8]) / size
+        sh = self.shape.update(lm, world, aspect)
+        self.last_shape = sh
+        pinch = sh.pinch
         raw = (lm[5][:2] + lm[9][:2] + lm[13][:2]) / 3.0
         p = self.f(raw.astype(float), now)
-        pose = pose_of(lm, pinch, cal)
+        pose = pose_of(sh, cal)
         stable = self._stable_pose(pose)
         out: dict = {"pose": pose, "state": self.state}
 
         # --- veille / réveil : paume immobile ---------------------------
-        if pose == "palm":
+        if pose == "palm" and sh.thumb:
             if self.palm_t is None or self.palm_pos is None or _d(np.r_[p, 0], np.r_[self.palm_pos, 0]) > 0.03:
                 self.palm_t, self.palm_pos = now, p.copy()
             elif now - self.palm_t >= cal.wake_hold:

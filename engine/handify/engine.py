@@ -6,6 +6,7 @@ import threading
 import time
 
 import cv2
+import numpy as np
 
 from handify.control.hand_control import HandControl
 from handify.monitoring.perf import PerfManager
@@ -15,6 +16,11 @@ from handify.vision.camera import Camera
 from handify.vision.hands import draw_hand
 
 log = logging.getLogger("engine")
+LOST_GRACE = 0.25  # s : une main perdue 1 à 7 images (flou de bougé) ne relâche pas le glisser
+
+
+def _gamma_lut(g: float) -> np.ndarray:
+    return np.clip(((np.arange(256) / 255.0) ** g) * 255.0, 0, 255).astype(np.uint8)
 
 
 class Engine:
@@ -37,6 +43,9 @@ class Engine:
         self._lock = threading.Lock()
         self._run = False
         self._thread: threading.Thread | None = None
+        self._lost_t: float | None = None
+        self._lut: np.ndarray | None = None
+        self.brightness = 0.0
 
     @property
     def running(self) -> bool:
@@ -77,9 +86,13 @@ class Engine:
         self.control.cal = self.config.calibration()
 
     def _pick_hand(self, hands):
-        """Main dominante. L'image n'est pas en miroir : MediaPipe inverse alors gauche/droite."""
+        """Main dominante. L'image n'est pas en miroir : MediaPipe inverse alors gauche/droite.
+
+        Le score de MediaPipe porte sur « gauche ou droite », pas sur la présence de la main :
+        il chute quand la main est de profil. Filtrer dessus faisait perdre la main en plein geste.
+        La présence est déjà filtrée par MediaPipe (min_hand_presence_confidence)."""
         want = self.config.data["calibration"]["dominant"]
-        ok = [h for h in hands if h.score >= self.config.data["min_hand_score"]]
+        ok = list(hands)
         for h in ok:
             side = "right" if h.handedness == "Left" else "left"
             if side == want:
@@ -104,17 +117,33 @@ class Engine:
                     time.sleep(0.003)
                     continue
                 if self.tracker is None:  # chargement du modèle hors mesure de latence
-                    self.tracker = HandTracker(self.config.data["max_hands"])
+                    c = self.config.data
+                    self.tracker = HandTracker(c["max_hands"], c["min_detection"], c["min_presence"], c["min_tracking"])
+                if self.config.data.get("low_light_boost", True) and seq % 15 == 0:
+                    self.brightness = float(np.mean(cv2.resize(frame, (64, 48))))
+                    # pièce sombre : on éclaircit l'image (LUT, < 1 ms) pour que MediaPipe garde la main
+                    self._lut = _gamma_lut(0.55 if self.brightness < 60 else 0.75) if self.brightness < 95 else None
+                if self._lut is not None:
+                    frame = cv2.LUT(frame, self._lut)
                 t0 = time.perf_counter()
                 hands = self.tracker.process(frame, int(now * 1000))
                 h, side = self._pick_hand(hands)
                 if h is not None:
-                    self.last_out = self.control.update(h.landmarks, now)
-                    self.hand = {"side": side, "score": round(h.score, 2), "pose": self.last_out.get("pose")}
-                else:
-                    if self.hand is not None:
+                    self._lost_t = None
+                    fh, fw = frame.shape[:2]
+                    self.last_out = self.control.update(h.landmarks, now, h.world, fw / fh)
+                    sh = self.control.last_shape
+                    self.hand = {"side": side, "score": round(h.score, 2), "pose": self.last_out.get("pose"),
+                                 "fingers": sh.up if sh else None, "thumb": sh.thumb if sh else None,
+                                 "pinch": round(sh.pinch, 2) if sh else None, "curls": sh.curls if sh else None,
+                                 "world": h.world is not None}
+                elif self.hand is not None:
+                    if self._lost_t is None:
+                        self._lost_t = now
+                        self.control.prev = None  # pas de saut du curseur au retour
+                    elif now - self._lost_t > LOST_GRACE:
                         self.control.lost()
-                    self.hand = None
+                        self.hand, self._lost_t = None, None
                 self.perf.frame_done(time.perf_counter() - t0, h is not None)
                 next_t = now + 1.0 / self.perf.target_fps()
                 if self.preview_clients > 0 and now - self._jpeg_t > 0.08:  # aperçu seulement si quelqu'un regarde
@@ -142,4 +171,5 @@ class Engine:
             "control": {"enabled": self.gate.enabled, "state": self.control.state, "stops": self.gate.stops},
             "hand": self.hand, "last": {k: v for k, v in self.last_out.items() if k != "pose"},
             "metrics": self.perf.sample(), "config": self.config.data,
+            "light": {"brightness": round(self.brightness), "boost": self._lut is not None},
         }
