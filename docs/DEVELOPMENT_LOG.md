@@ -3,7 +3,7 @@
 ## 12/11/2026 : Milestone 0, découverte
 
 ### Fait
-- Audit matériel complet : `hardware_report.md`.
+- Audit matériel complet : `HARDWARE_REPORT.md`.
 - Recherche et licences de 17 briques : `RESEARCH_AND_TECH_SELECTION.md`.
 - Clé Groq vérifiée (HTTP 200) et rangée dans le Gestionnaire d'identifiants Windows (service `handify`, compte `groq_api_key`). Elle n'est écrite dans aucun fichier.
 - Benchmark réel de planification Groq : 1,3 à 2,9 s par plan JSON strict.
